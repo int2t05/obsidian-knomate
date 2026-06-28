@@ -1,0 +1,153 @@
+# KnoMate root ignore rules
+# Keep source, docs, package manifests, and lockfiles tracked.
+
+nanobot
+obsidian-bmo-chatbot
+obsidian-umbra
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# TypeScript / JavaScript build output
+dist/
+build/
+coverage/
+.vite/
+.turbo/
+.next/
+.nuxt/
+out/
+*.tsbuildinfo
+*.map
+
+# Obsidian plugin build/runtime artifacts
+main.js
+plugin/main.js
+plugin/styles.css.map
+plugin/data.json
+plugin/data/
+plugin/.obsidian/
+.obsidian/
+*.hot-update.*
+
+# KnoMate local runtime state
+.knomate/
+knomate-data/
+plugin/.knomate/
+backend/.knomate/
+shared/.knomate/
+knomate-data/sessions/
+knomate-data/index/
+plugin/data/sessions/
+plugin/data/index/
+.obsidian/plugins/knomate/data/sessions/
+.obsidian/plugins/knomate/data/index/
+*.sqlite
+*.sqlite3
+*.db
+
+# Backend runtime artifacts
+logs/
+**/logs/
+*.log
+*.pid
+*.sock
+tmp/
+temp/
+*.tmp
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+*.secret
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Python caches and local environments kept for referenced repos
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.cache/
+.tox/
+.nox/
+.hypothesis/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+*.lcov
+.nyc_output/
+*.whl
+*.tar.gz
+
+# Umbra/local knowledge-processing state
+.obsidian-umbra/
+cache/
+state.json
+backlink_state.json
+keyword_state.json
+synonym_*.npz
+synonym_*.json
+synonym_*.pickle
+*.bak
+
+# AI assistant and local scratch artifacts
+.worktrees/
+.worktree/
+.assets/
+.docs/
+.web/
+.orion/
+.playwright-mcp/
+docs/superpowers/
+docs/plans/
+
+# Editor and IDE local settings
+.vscode/
+.idea/
+.fleet/
+.cursor/
+*.iml
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+nano.*.save
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.directory
+
+# Misc local reports
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+report.*.json
