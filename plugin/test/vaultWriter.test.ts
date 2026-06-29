@@ -8,6 +8,10 @@ class InMemoryVault {
     this.files.set(path, content);
   }
 
+  async exists(path: string): Promise<boolean> {
+    return this.files.has(path);
+  }
+
   async read(path: string): Promise<string> {
     const content = this.files.get(path);
     if (content === undefined) {
@@ -44,5 +48,19 @@ describe("vaultWriter", () => {
     await writer.write({ accepted: true, proposal: { action: "update_note", targetPath: "A.md", content: "C" } });
 
     expect(vault.files.get("A.md")).toBe("C");
+  });
+
+  test("does not overwrite an existing note when creating", async () => {
+    const vault = new InMemoryVault();
+    vault.files.set("A.md", "original");
+    const writer = createVaultWriter(vault);
+
+    const result = await writer.write({
+      accepted: true,
+      proposal: { action: "create_note", targetPath: "A.md", content: "replacement" }
+    });
+
+    expect(result.ok).toBe(false);
+    expect(vault.files.get("A.md")).toBe("original");
   });
 });

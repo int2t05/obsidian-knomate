@@ -14,8 +14,14 @@ import { createWritePreview } from "../writeback/writePreview";
 export type SearchNoteResult = {
   path: string;
   title: string;
+  heading?: string;
   snippet: string;
   score: number;
+  sourceType?: "keyword" | "vector" | "keyword+vector";
+  lineRange?: {
+    start: number;
+    end: number;
+  };
 };
 
 export type PluginToolAdapter = {

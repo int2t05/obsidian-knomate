@@ -6,10 +6,13 @@
 import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { createKnoMateError, validateEventEnvelope } from "@knomate/shared";
+import { AgentLoop } from "../agent/AgentLoop";
+import type { AgentRunner } from "../agent/AgentRunner";
 
 export type WebSocketServerOptions = {
   host: string;
   port: number;
+  runner?: AgentRunner;
 };
 
 export type KnoMateWebSocketServer = {
@@ -45,6 +48,30 @@ export async function startKnoMateWebSocketServer(options: WebSocketServerOption
 
       if (parsed.value.event === "heartbeat") {
         socket.send(JSON.stringify({ event: "ready", connectionId: "heartbeat" }));
+      } else if (parsed.value.event === "user_message") {
+        if (!options.runner) {
+          socket.send(JSON.stringify({
+            event: "error",
+            taskId: typeof parsed.value.taskId === "string" ? parsed.value.taskId : undefined,
+            error: createKnoMateError("MODEL_CONFIG_MISSING", "Agent runner is not configured")
+          }));
+          return;
+        }
+
+        const taskId = typeof parsed.value.taskId === "string" ? parsed.value.taskId : randomUUID();
+        const loop = new AgentLoop(options.runner, {
+          onStatus(status) {
+            socket.send(JSON.stringify({ event: "task_status", taskId, status }));
+          },
+          onMessage(content) {
+            socket.send(JSON.stringify({ event: "message", taskId, content }));
+          }
+        });
+        void loop.runUserMessage(parsed.value.content as string, taskId).then((result) => {
+          if (!result.ok) {
+            socket.send(JSON.stringify({ event: "error", taskId, error: result.error }));
+          }
+        });
       }
     });
   });

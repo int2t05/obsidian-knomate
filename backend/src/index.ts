@@ -4,7 +4,10 @@
  */
 
 import { defaultBackendConfig } from "./config/backendConfig";
+import { createBackendRuntime } from "./backendRuntime";
+import { createProviderFromEnv } from "./providers/providerFactory";
 import { startKnoMateWebSocketServer } from "./server/websocketServer";
+import { createDisabledWebSearchProvider, createTavilyWebSearchProvider } from "./tools/webSearchProvider";
 
 export { startKnoMateWebSocketServer } from "./server/websocketServer";
 export type { KnoMateWebSocketServer } from "./server/websocketServer";
@@ -14,7 +17,18 @@ export type { KnoMateWebSocketServer } from "./server/websocketServer";
  * @returns WebSocket 服务句柄
  */
 export function startDefaultBackend() {
-  return startKnoMateWebSocketServer(defaultBackendConfig);
+  const provider = createProviderFromEnv(process.env);
+  const webSearchProvider =
+    process.env.WEB_SEARCH_ENABLED === "true" && process.env.WEB_SEARCH_PROVIDER === "tavily"
+      ? createTavilyWebSearchProvider({ apiKey: process.env.WEB_SEARCH_API_KEY ?? "" })
+      : createDisabledWebSearchProvider();
+  const runtime = createBackendRuntime({
+    provider,
+    webSearchProvider,
+    maxToolLoops: defaultBackendConfig.maxToolLoops
+  });
+
+  return startKnoMateWebSocketServer({ ...defaultBackendConfig, runner: runtime.runner });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

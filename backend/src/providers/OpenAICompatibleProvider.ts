@@ -1,6 +1,6 @@
 /**
- * 文件功能：提供 OpenAI-compatible Provider 的接口骨架。
- * 边界说明：API key 只能来自配置，不得写入日志、错误消息或模型上下文。
+ * 文件功能：提供 OpenAI-compatible Provider 的真实 HTTP 调用实现。
+ * 边界说明：API key 只用于请求头，错误信息必须脱敏后再向外抛出。
  */
 
 import type { AgentProvider, ProviderRequest, ProviderResponse } from "./Provider";
@@ -10,6 +10,7 @@ export type OpenAICompatibleProviderConfig = {
   apiKey: string;
   model: string;
   timeoutMs: number;
+  fetch?: typeof fetch;
 };
 
 export class OpenAICompatibleProvider implements AgentProvider {
@@ -18,12 +19,105 @@ export class OpenAICompatibleProvider implements AgentProvider {
   constructor(readonly config: OpenAICompatibleProviderConfig) {}
 
   /**
-   * 调用 OpenAI-compatible 聊天接口。
-   * @param _request 模型消息和工具 schema
-   * @returns 当前骨架阶段返回明确未实现错误
+   * 调用 OpenAI-compatible chat completions，并映射统一 ProviderResponse。
+   * @param request 模型消息和工具 schema
+   * @returns 统一的最终回答或工具调用结果
    */
-  async chat(_request: ProviderRequest): Promise<ProviderResponse> {
-    // TODO: 接入真实 OpenAI-compatible API，并确保错误与日志中不包含 apiKey。
-    throw new Error("OpenAICompatibleProvider 尚未接入真实网络请求");
+  async chat(request: ProviderRequest): Promise<ProviderResponse> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+
+    try {
+      const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/chat/completions"), {
+        method: "POST",
+        headers: {
+          "authorization": `Bearer ${this.config.apiKey}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          model: this.config.model,
+          messages: request.messages,
+          tools: request.tools
+        }),
+        signal: controller.signal
+      });
+
+      const body = (await response.json()) as OpenAIChatResponse;
+      if (!response.ok) {
+        throw new Error(maskSecret(extractErrorMessage(body, `OpenAI-compatible request failed with status ${response.status}`), this.config.apiKey));
+      }
+
+      const message = body.choices?.[0]?.message;
+      const toolCalls = message?.tool_calls ?? [];
+      if (toolCalls.length > 0) {
+        const result: ProviderResponse = {
+          type: "tool_calls",
+          toolCalls: toolCalls.map((toolCall, index) => ({
+            callId: toolCall.id ?? `openai-call-${index + 1}`,
+            tool: toolCall.function.name,
+            arguments: normalizeArguments(toolCall.function.arguments)
+          }))
+        };
+        if (typeof message?.content === "string") {
+          result.content = message.content;
+        }
+        return result;
+      }
+
+      return { type: "final", content: message?.content ?? "", usage: body.usage };
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+}
+
+type OpenAIChatResponse = {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+      tool_calls?: Array<{
+        id?: string;
+        function: {
+          name: string;
+          arguments: unknown;
+        };
+      }>;
+    };
+  }>;
+  usage?: unknown;
+  error?: { message?: string } | string;
+};
+
+function joinUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}${path}`;
+}
+
+function normalizeArguments(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return isRecord(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return isRecord(value) ? value : {};
+}
+
+function extractErrorMessage(body: OpenAIChatResponse, fallback: string): string {
+  if (typeof body.error === "string") {
+    return body.error;
+  }
+  if (body.error?.message) {
+    return body.error.message;
+  }
+  return fallback;
+}
+
+function maskSecret(message: string, secret: string): string {
+  return secret ? message.split(secret).join("[redacted]") : message;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

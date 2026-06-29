@@ -6,6 +6,8 @@ describe("KnoMateSettings", () => {
     const settings = createDefaultKnoMateSettings();
 
     expect(settings.webSearch.enabled).toBe(false);
+    expect(settings.webSearch.provider).toBe("tavily");
+    expect(settings.ollama.embeddingModel).toBe("");
   });
 
   test("redacts API keys from log-safe settings", () => {

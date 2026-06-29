@@ -29,6 +29,7 @@ export async function shouldStartBackend(isHealthy: () => Promise<boolean>): Pro
  * @returns 可传给子进程的命令描述
  */
 export function createBackendLaunchCommand(options: BackendLaunchOptions): BackendLaunchCommand {
+  // TODO: 在 Obsidian/Electron 环境接入真实 child_process 启动、健康检查、日志路径和卸载关闭。
   return {
     command: "node",
     args: [options.backendEntry],

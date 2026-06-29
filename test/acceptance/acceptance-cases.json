@@ -1,0 +1,203 @@
+{
+  "suite": "KnoMate MVP manual acceptance",
+  "date": "2026-06-29",
+  "environment": {
+    "node": ">=22.13.0",
+    "npm": ">=10.0.0",
+    "obsidian": "desktop",
+    "ollama": "required for real model and embedding tests",
+    "tavily": "optional for web search tests"
+  },
+  "cases": [
+    {
+      "id": "AT-001",
+      "title": "Build artifacts are generated",
+      "status": "ready",
+      "steps": [
+        "Run npm install from repository root.",
+        "Run npm run build.",
+        "Inspect plugin build artifacts and backend dist output."
+      ],
+      "expected": [
+        "Build exits with code 0.",
+        "Backend dist/index.js exists.",
+        "Plugin main.js exists or plugin build completes according to plugin/esbuild.config.mjs."
+      ]
+    },
+    {
+      "id": "AT-002",
+      "title": "Plugin loads in Obsidian development vault",
+      "status": "manual",
+      "steps": [
+        "Create an Obsidian development vault.",
+        "Copy vault-fixture notes into the vault root.",
+        "Install the built KnoMate plugin under .obsidian/plugins/knomate/.",
+        "Enable the plugin in Obsidian community plugins settings."
+      ],
+      "expected": [
+        "KnoMate appears in installed plugins.",
+        "Enabling the plugin does not show a startup exception.",
+        "KnoMate commands are visible in the command palette."
+      ]
+    },
+    {
+      "id": "AT-003",
+      "title": "Side-panel shell opens",
+      "status": "manual",
+      "steps": [
+        "Run command: Open KnoMate chat.",
+        "Inspect the right side panel."
+      ],
+      "expected": [
+        "A view titled KnoMate opens.",
+        "The view shows status text and a task input area.",
+        "The layout fits inside the side panel without overlapping text."
+      ]
+    },
+    {
+      "id": "AT-004",
+      "title": "Settings defaults are safe",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/settings/KnoMateSettingTab.ts",
+      "steps": [
+        "Open KnoMate settings in Obsidian.",
+        "Inspect model, embedding, web search, index, and writeback settings."
+      ],
+      "expected": [
+        "Web search is disabled by default.",
+        "Tavily is the default web search provider but is inactive until enabled.",
+        "API key fields use password-style inputs and do not display raw values.",
+        "Ollama base URL defaults to http://localhost:11434."
+      ]
+    },
+    {
+      "id": "AT-005",
+      "title": "Backend startup lifecycle",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/backend/BackendProcessManager.ts",
+      "steps": [
+        "Enable the plugin with no backend already running.",
+        "Observe whether the backend process starts.",
+        "Disable the plugin.",
+        "Observe whether the backend process stops."
+      ],
+      "expected": [
+        "Plugin starts the bundled backend when needed.",
+        "Health check prevents duplicate backend processes.",
+        "Logs are written to the configured log path without API keys.",
+        "Plugin unload stops the plugin-started backend process."
+      ]
+    },
+    {
+      "id": "AT-006",
+      "title": "Local vault indexing with fixture notes",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/indexing/IndexStore.ts",
+      "steps": [
+        "Configure Ollama embedding model.",
+        "Run command: Rebuild KnoMate index.",
+        "Wait for indexing to complete.",
+        "Search for Plato cave, agent tools, and Obsidian writeback concepts."
+      ],
+      "expected": [
+        "Markdown fixture notes are parsed.",
+        "Keyword search finds title, tag, heading, and body matches.",
+        "Vector search returns semantically relevant chunks.",
+        "Index data persists through plugin reload."
+      ]
+    },
+    {
+      "id": "AT-007",
+      "title": "Local-first chat task",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/ws/KnoMateClient.ts",
+      "steps": [
+        "Open KnoMate chat.",
+        "Ask: Summarize the local notes about Plato's cave and connect them to personal knowledge management.",
+        "Observe status changes and final answer."
+      ],
+      "expected": [
+        "Task status changes from calling_model to completed or failed with clear reason.",
+        "The answer cites local fixture note paths.",
+        "No full Vault snapshot is sent in one request."
+      ]
+    },
+    {
+      "id": "AT-008",
+      "title": "Write preview and reject flow",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/views/KnoMateView.ts",
+      "steps": [
+        "Ask KnoMate to create a new note from the fixture research material.",
+        "Wait for write preview.",
+        "Reject the preview.",
+        "Inspect the vault files."
+      ],
+      "expected": [
+        "Preview shows target path, operation, content summary, and sources.",
+        "Rejecting the preview does not create or modify any note.",
+        "Chat records a clear rejected/not-written outcome."
+      ]
+    },
+    {
+      "id": "AT-009",
+      "title": "Write preview and confirm flow",
+      "status": "blocked-by-todo",
+      "blockedBy": "plugin/src/views/KnoMateView.ts",
+      "steps": [
+        "Ask KnoMate to append a summary to Projects/KnoMate MVP.md.",
+        "Confirm the write preview.",
+        "Open Projects/KnoMate MVP.md."
+      ],
+      "expected": [
+        "The target file is modified only after confirmation.",
+        "The appended content includes source references.",
+        "The plugin reports the written target path."
+      ]
+    },
+    {
+      "id": "AT-010",
+      "title": "Create-note overwrite protection",
+      "status": "manual",
+      "steps": [
+        "Use a write proposal targeting an existing fixture path such as Research/Plato Cave.md.",
+        "Confirm the create-note write proposal."
+      ],
+      "expected": [
+        "The existing note is not overwritten.",
+        "The UI or result reports a write failure with a clear reason."
+      ]
+    },
+    {
+      "id": "AT-011",
+      "title": "Web search remains disabled by default",
+      "status": "manual",
+      "steps": [
+        "Leave web search disabled.",
+        "Ask a question requiring recent internet information.",
+        "Observe model/tool behavior."
+      ],
+      "expected": [
+        "No Tavily request is made.",
+        "The assistant says it is using local knowledge only or returns a disabled web-search error.",
+        "No web URL is fabricated."
+      ]
+    },
+    {
+      "id": "AT-012",
+      "title": "Optional Tavily web search",
+      "status": "manual",
+      "steps": [
+        "Enable web search.",
+        "Configure a Tavily API key.",
+        "Ask a web-backed research question.",
+        "Inspect answer sources."
+      ],
+      "expected": [
+        "Tavily is called only after explicit enablement.",
+        "Web results include URL-backed citations.",
+        "The Tavily API key does not appear in logs, chat, errors, or screenshots."
+      ]
+    }
+  ]
+}

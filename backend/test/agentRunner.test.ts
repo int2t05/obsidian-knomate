@@ -19,6 +19,14 @@ class SequenceProvider implements AgentProvider {
   }
 }
 
+class ThrowingProvider implements AgentProvider {
+  readonly name = "throwing";
+
+  async chat(): Promise<ProviderResponse> {
+    throw new Error("network failed");
+  }
+}
+
 describe("AgentRunner", () => {
   test("returns final provider content without tool calls", async () => {
     const runner = createAgentRunner({
@@ -71,5 +79,18 @@ describe("AgentRunner", () => {
 
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("TOOL_LOOP_LIMIT_EXCEEDED");
+  });
+
+  test("returns a structured model error when provider throws", async () => {
+    const runner = createAgentRunner({
+      provider: new ThrowingProvider(),
+      toolRegistry: createToolRegistry(),
+      maxToolLoops: 3
+    });
+
+    const result = await runner.run({ messages: [{ role: "user", content: "hello" }] });
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("MODEL_REQUEST_FAILED");
   });
 });
