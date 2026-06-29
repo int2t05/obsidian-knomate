@@ -1,0 +1,19 @@
+{
+  "name": "@knomate/plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./main.js",
+  "types": "./dist/main.d.ts",
+  "scripts": {
+    "build": "node esbuild.config.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@knomate/shared": "0.1.0"
+  },
+  "devDependencies": {
+    "obsidian": "1.13.1"
+  }
+}

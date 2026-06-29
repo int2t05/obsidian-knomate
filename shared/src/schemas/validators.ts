@@ -1,0 +1,96 @@
+/**
+ * 文件功能：封装协议和工具参数校验逻辑。
+ * 边界说明：校验失败统一返回结构化错误，避免调用方执行危险工具。
+ */
+
+import Ajv, { type ErrorObject } from "ajv";
+import { createKnoMateError, type KnoMateError } from "../protocol/errors";
+import { knownEventNames } from "../protocol/events";
+import type { ToolName } from "../protocol/tools";
+import { toolArgumentSchemas } from "./toolSchemas";
+
+export type ValidationResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: KnoMateError;
+    };
+
+const ajv = new Ajv({ allErrors: true });
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+
+/**
+ * 校验工具参数是否符合共享 schema。
+ * @param tool 工具名
+ * @param args 模型或调用方传入的工具参数
+ * @returns 校验结果
+ */
+export function validateToolArguments(tool: string, args: unknown): ValidationResult {
+  if (!isToolName(tool)) {
+    return { ok: false, error: createKnoMateError("UNKNOWN_TOOL", `未知工具: ${tool}`) };
+  }
+
+  const validate = getCompiledValidator(tool, toolArgumentSchemas[tool]);
+  if (validate(args)) {
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    error: createKnoMateError("INVALID_TOOL_ARGUMENTS", formatAjvErrors(validate.errors))
+  };
+}
+
+/**
+ * 校验 WebSocket 事件包络是否满足最小协议要求。
+ * @param envelope 待校验事件
+ * @returns 校验结果
+ */
+export function validateEventEnvelope(envelope: unknown): ValidationResult {
+  if (!isRecord(envelope) || typeof envelope.event !== "string") {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "事件必须包含 event 字段") };
+  }
+
+  if (!knownEventNames.includes(envelope.event as never)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", `未知事件: ${envelope.event}`) };
+  }
+
+  if (envelope.event === "error" && !isStructuredError(envelope.error)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "错误事件必须包含 code 和 message") };
+  }
+
+  if ((envelope.event === "message" || envelope.event === "delta" || envelope.event === "user_message") && typeof envelope.content !== "string") {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "消息事件必须包含 content") };
+  }
+
+  return { ok: true };
+}
+
+function isToolName(tool: string): tool is ToolName {
+  return Object.prototype.hasOwnProperty.call(toolArgumentSchemas, tool);
+}
+
+function getCompiledValidator(name: string, schema: Record<string, unknown>) {
+  const cached = validators.get(name);
+  if (cached) {
+    return cached;
+  }
+  const validate = ajv.compile(schema);
+  validators.set(name, validate);
+  return validate;
+}
+
+function formatAjvErrors(errors: ErrorObject[] | null | undefined): string {
+  if (!errors?.length) {
+    return "工具参数无效";
+  }
+  return errors.map((error) => `${error.instancePath || "/"} ${error.message ?? "无效"}`).join("; ");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStructuredError(value: unknown): value is KnoMateError {
+  return isRecord(value) && typeof value.code === "string" && typeof value.message === "string";
+}

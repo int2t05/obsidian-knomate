@@ -1,0 +1,6 @@
+/* 文件功能：定义 KnoMate 插件基础样式。 */
+.knomate-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

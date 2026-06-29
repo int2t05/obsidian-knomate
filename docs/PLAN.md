@@ -10,6 +10,20 @@
 
 ---
 
+## 0. 执行状态
+
+截至 2026-06-29，第一版系统骨架已按本计划完成落地：
+
+- 已创建根 `package.json`、`tsconfig.base.json`、`vitest.config.ts`，并使用 npm workspaces 管理 `shared/`、`backend/`、`plugin/`。
+- 已创建 `shared/` 协议包，包含 WebSocket 事件、任务状态、工具定义、错误码、工具 JSON Schema 和 Ajv 校验器。
+- 已创建 `backend/` 后端包，包含 WebSocket 服务、AgentLoop、AgentRunner、SessionStore、Provider 接口、Ollama/OpenAI-compatible Provider 骨架、ToolRegistry、pluginToolBridge、WebSearchProvider。
+- 已创建 `plugin/` 插件包，包含 Obsidian manifest、入口、设置、视图模型、聊天状态、后端启动命令、WebSocket 客户端控制器、MarkdownParser、KeywordIndex、EmbeddingProvider、HashEmbeddingProvider、VectorIndex、IndexStore、插件工具执行、写回预览、diff 和 vaultWriter。
+- 测试目录已按项目最新约定统一使用 `test/`，不使用本计划早期草稿中的 `tests/`。
+- 当前验证结果：`npm test`、`npm run typecheck`、`npm run build` 均通过。
+- 当前实现仍保留骨架阶段 TODO：真实 Ollama/OpenAI-compatible 网络调用、真实 Obsidian ItemView/SettingTab、真实 WebSocket tool_call/write_preview 分发、后端进程生命周期收尾。
+
+---
+
 ## 1. 计划原则
 
 本计划是第一版系统结构搭建计划，不追求完整业务细节落地。每个任务都应建立稳定的文件边界、模块职责和测试落点，为后续实现完整 MVP 留出清晰路径。
