@@ -23,10 +23,10 @@ export class AgentLoop {
    * @param content 用户输入内容
    * @returns Runner 的最终结果
    */
-  async runUserMessage(content: string) {
+  async runUserMessage(content: string, taskId?: string) {
     this.events.onStatus("calling_model");
     const messages: ChatMessage[] = [{ role: "user", content }];
-    const result = await this.runner.run({ messages });
+    const result = await this.runner.run(taskId === undefined ? { messages } : { taskId, messages });
     if (result.ok) {
       this.events.onMessage(result.content);
       this.events.onStatus("completed");

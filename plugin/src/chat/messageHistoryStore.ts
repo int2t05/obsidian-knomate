@@ -15,6 +15,7 @@ export type MessageHistoryStorage = {
  * @returns 可保存会话消息的存储端口
  */
 export function createMemoryMessageHistoryStore(): MessageHistoryStorage {
+  // TODO: 用 Obsidian 插件 data API 持久化会话历史，并在重连后恢复当前会话上下文。
   const sessions = new Map<string, ChatMessage[]>();
   return {
     async read(sessionId) {

@@ -12,6 +12,7 @@ export type KnoMateSettings = {
   ollama: {
     baseUrl: string;
     model: string;
+    embeddingModel: string;
   };
   openAICompatible: {
     baseUrl: string;
@@ -50,7 +51,8 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
     },
     ollama: {
       baseUrl: "http://localhost:11434",
-      model: ""
+      model: "",
+      embeddingModel: ""
     },
     openAICompatible: {
       baseUrl: "",
@@ -59,7 +61,7 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
     },
     webSearch: {
       enabled: false,
-      provider: "",
+      provider: "tavily",
       apiKey: ""
     },
     indexing: {

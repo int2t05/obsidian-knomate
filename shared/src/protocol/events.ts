@@ -5,7 +5,7 @@
 
 import type { KnoMateError } from "./errors";
 import type { TaskStatus } from "./tasks";
-import type { ToolCallEnvelope, ToolResultEnvelope } from "./tools";
+import type { ToolCallEnvelope, ToolResultEnvelope, WritePreviewPayload } from "./tools";
 
 export type BackendEvent =
   | { event: "ready"; connectionId: string }
@@ -14,7 +14,7 @@ export type BackendEvent =
   | { event: "error"; taskId?: string; error: KnoMateError }
   | { event: "task_status"; taskId?: string; status: TaskStatus }
   | ({ event: "tool_call" } & ToolCallEnvelope)
-  | { event: "write_preview"; taskId: string; preview: unknown };
+  | { event: "write_preview"; taskId: string; preview: WritePreviewPayload };
 
 export type PluginEvent =
   | { event: "user_message"; taskId?: string; content: string }

@@ -1,5 +1,7 @@
 # KnoMate MVP Implementation Plan
 
+> Current implementation note (2026-06-29): this file started as the first system-skeleton plan. The current codebase has moved beyond the skeleton in several areas: shared write-preview protocol, real Ollama/OpenAI-compatible chat providers, Tavily web search provider, backend runtime wiring, WebSocket `user_message` handling, plugin `tool_call`/`write_preview` dispatch, Ollama embedding provider, combined local search helper, write-preview payloads, create-note overwrite protection, and Obsidian view/command registration are now implemented and covered by tests. Remaining open work is tracked in code comments and summarized in `docs/MVP_IMPLEMENTATION_STATUS.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 搭建 KnoMate MVP 的自主 TypeScript/Node 系统骨架，使 Obsidian 插件、Node 后端、shared 协议包、索引、Agent Runtime、写回确认和测试结构具备清晰边界。
@@ -12,7 +14,7 @@
 
 ## 0. 执行状态
 
-截至 2026-06-29，第一版系统骨架已按本计划完成落地：
+截至 2026-06-29，第一版系统骨架已按本计划完成落地；本节为历史骨架状态记录，最新实现状态以 `docs/MVP_IMPLEMENTATION_STATUS.md` 为准：
 
 - 已创建根 `package.json`、`tsconfig.base.json`、`vitest.config.ts`，并使用 npm workspaces 管理 `shared/`、`backend/`、`plugin/`。
 - 已创建 `shared/` 协议包，包含 WebSocket 事件、任务状态、工具定义、错误码、工具 JSON Schema 和 Ajv 校验器。
@@ -20,7 +22,7 @@
 - 已创建 `plugin/` 插件包，包含 Obsidian manifest、入口、设置、视图模型、聊天状态、后端启动命令、WebSocket 客户端控制器、MarkdownParser、KeywordIndex、EmbeddingProvider、HashEmbeddingProvider、VectorIndex、IndexStore、插件工具执行、写回预览、diff 和 vaultWriter。
 - 测试目录已按项目最新约定统一使用 `test/`，不使用本计划早期草稿中的 `tests/`。
 - 当前验证结果：`npm test`、`npm run typecheck`、`npm run build` 均通过。
-- 当前实现仍保留骨架阶段 TODO：真实 Ollama/OpenAI-compatible 网络调用、真实 Obsidian ItemView/SettingTab、真实 WebSocket tool_call/write_preview 分发、后端进程生命周期收尾。
+- Historical note: this skeleton-era pending-work summary is superseded by `docs/MVP_IMPLEMENTATION_STATUS.md`; several items listed here are now implemented, and the remaining open work is tracked there.
 
 ---
 

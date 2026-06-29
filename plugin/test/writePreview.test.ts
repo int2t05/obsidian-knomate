@@ -10,6 +10,10 @@ describe("writePreview", () => {
     });
 
     expect(preview.targetPath).toBe("KnoMate/Inbox/Cave.md");
+    expect(preview.proposalId).toMatch(/^proposal_/);
+    expect(preview.operation).toBe("create_note");
+    expect(preview.content).toContain("#");
+    expect(preview.sources).toEqual([]);
     expect(preview.summary).toContain("洞穴比喻");
   });
 

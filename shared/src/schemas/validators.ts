@@ -63,6 +63,14 @@ export function validateEventEnvelope(envelope: unknown): ValidationResult {
     return { ok: false, error: createKnoMateError("INVALID_EVENT", "消息事件必须包含 content") };
   }
 
+  if (envelope.event === "write_preview" && !isWritePreviewEnvelope(envelope)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "write_preview is missing required fields") };
+  }
+
+  if (envelope.event === "write_decision" && !isWriteDecisionEnvelope(envelope)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "accepted write_decision must include proposalId") };
+  }
+
   return { ok: true };
 }
 
@@ -93,4 +101,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isStructuredError(value: unknown): value is KnoMateError {
   return isRecord(value) && typeof value.code === "string" && typeof value.message === "string";
+}
+
+function isWritePreviewEnvelope(envelope: Record<string, unknown>): boolean {
+  if (typeof envelope.taskId !== "string" || !isRecord(envelope.preview)) {
+    return false;
+  }
+
+  const preview = envelope.preview;
+  return (
+    typeof preview.proposalId === "string" &&
+    isWriteAction(preview.operation) &&
+    typeof preview.targetPath === "string" &&
+    typeof preview.content === "string" &&
+    typeof preview.summary === "string" &&
+    Array.isArray(preview.sources) &&
+    (preview.diff === undefined || Array.isArray(preview.diff))
+  );
+}
+
+function isWriteDecisionEnvelope(envelope: Record<string, unknown>): boolean {
+  if (typeof envelope.taskId !== "string" || typeof envelope.accepted !== "boolean") {
+    return false;
+  }
+  return envelope.accepted === false || typeof envelope.proposalId === "string";
+}
+
+function isWriteAction(value: unknown): boolean {
+  return value === "create_note" || value === "append_to_current_note" || value === "update_note";
 }

@@ -55,7 +55,16 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
           };
         }
 
-        const response = await options.provider.chat({ messages, tools: options.toolRegistry.listTools() });
+        let response;
+        try {
+          response = await options.provider.chat({ messages, tools: options.toolRegistry.listTools() });
+        } catch (error) {
+          return {
+            ok: false,
+            error: createKnoMateError("MODEL_REQUEST_FAILED", String(error)),
+            toolResults
+          };
+        }
         if (response.type === "final") {
           return { ok: true, content: response.content, toolResults };
         }

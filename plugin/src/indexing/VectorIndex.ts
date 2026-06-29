@@ -27,6 +27,7 @@ export type VectorIndex = {
  * @returns 可新增片段并搜索的向量索引
  */
 export function createVectorIndex(provider: EmbeddingProvider): VectorIndex {
+  // TODO: 接入 IndexStore 持久化向量条目，并在文件 modify/delete/rename 时更新或移除对应 chunk。
   const entries: Array<VectorChunk & { vector: number[] }> = [];
 
   return {

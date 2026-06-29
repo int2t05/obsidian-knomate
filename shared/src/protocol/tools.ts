@@ -16,6 +16,34 @@ export type ToolScope = "plugin" | "backend";
 
 export type WriteAction = "create_note" | "append_to_current_note" | "update_note";
 
+export type SourceReference =
+  | {
+      type: "local";
+      path: string;
+      title?: string;
+      heading?: string;
+    }
+  | {
+      type: "web";
+      url: string;
+      title?: string;
+    };
+
+export type WritePreviewDiffLine = {
+  type: "added" | "removed" | "unchanged";
+  content: string;
+};
+
+export type WritePreviewPayload = {
+  proposalId: string;
+  operation: WriteAction;
+  targetPath: string;
+  content: string;
+  summary: string;
+  sources: SourceReference[];
+  diff?: WritePreviewDiffLine[];
+};
+
 export type ToolDefinition = {
   name: ToolName;
   description: string;

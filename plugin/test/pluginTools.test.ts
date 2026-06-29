@@ -54,4 +54,26 @@ describe("pluginTools", () => {
     expect(result.ok).toBe(true);
     expect(noteMap.has("New.md")).toBe(false);
   });
+
+  test("returns searchable note metadata from search_notes", async () => {
+    const executor = createPluginToolExecutor({
+      getCurrentNotePath: async () => "Cave.md",
+      readNoteByPath: async (path) => noteMap.get(path) ?? "",
+      searchNotes: async () => [
+        { path: "Cave.md", title: "Cave", heading: "Intro", snippet: "Plato", score: 0.8 }
+      ]
+    });
+
+    const result = await executor.execute({
+      taskId: "t",
+      callId: "c",
+      tool: "search_notes",
+      arguments: { query: "Plato", topK: 1 }
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.result).toMatchObject({
+      matches: [{ path: "Cave.md", title: "Cave", heading: "Intro", snippet: "Plato", score: 0.8 }]
+    });
+  });
 });

@@ -1,9 +1,9 @@
 /**
  * 文件功能：生成写回确认前展示给用户的预览模型。
- * 边界说明：这里只生成摘要和 diff，不能直接修改 Vault。
+ * 边界说明：这里只生成摘要和 diff，不直接修改 Vault。
  */
 
-import type { WriteAction } from "@knomate/shared";
+import type { SourceReference, WriteAction, WritePreviewPayload } from "@knomate/shared";
 import { createLineDiff, type DiffLine } from "./diffPreview";
 
 export type WriteProposal = {
@@ -11,12 +11,11 @@ export type WriteProposal = {
   targetPath: string;
   content: string;
   previousContent?: string;
+  sources?: SourceReference[];
 };
 
-export type WritePreview = {
+export type WritePreview = WritePreviewPayload & {
   action: WriteAction;
-  targetPath: string;
-  summary: string;
   diff: DiffLine[];
 };
 
@@ -26,11 +25,16 @@ export type WritePreview = {
  * @returns 用户确认前可检查的预览数据
  */
 export function createWritePreview(proposal: WriteProposal): WritePreview {
+  const diff = proposal.action === "update_note" ? createLineDiff(proposal.previousContent ?? "", proposal.content) : [];
   return {
+    proposalId: createProposalId(proposal),
     action: proposal.action,
+    operation: proposal.action,
     targetPath: proposal.targetPath,
+    content: proposal.content,
     summary: createSummary(proposal.content),
-    diff: proposal.action === "update_note" ? createLineDiff(proposal.previousContent ?? "", proposal.content) : []
+    sources: proposal.sources ?? [],
+    diff
   };
 }
 
@@ -41,4 +45,13 @@ function createSummary(content: string): string {
     .filter(Boolean)
     .slice(0, 3)
     .join(" ");
+}
+
+function createProposalId(proposal: WriteProposal): string {
+  const seed = `${proposal.action}:${proposal.targetPath}:${proposal.content}`;
+  let hash = 0;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
+  }
+  return `proposal_${hash.toString(16)}`;
 }

@@ -22,6 +22,48 @@ describe("shared protocol", () => {
     expect(result.error?.code).toBe("INVALID_EVENT");
   });
 
+  test("accepts a complete write preview envelope", () => {
+    const result = validateEventEnvelope({
+      event: "write_preview",
+      taskId: "task-1",
+      preview: {
+        proposalId: "proposal-1",
+        operation: "update_note",
+        targetPath: "Research/Note.md",
+        content: "new content",
+        summary: "Update note",
+        sources: [{ type: "local", path: "Research/Source.md" }],
+        diff: [{ type: "added", content: "new content" }]
+      }
+    });
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("rejects a write preview without a proposal id", () => {
+    const result = validateEventEnvelope({
+      event: "write_preview",
+      taskId: "task-1",
+      preview: {
+        operation: "create_note",
+        targetPath: "Research/Note.md",
+        content: "new content",
+        summary: "Create note",
+        sources: []
+      }
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("INVALID_EVENT");
+  });
+
+  test("requires accepted write decisions to include a proposal id", () => {
+    const result = validateEventEnvelope({ event: "write_decision", taskId: "task-1", accepted: true });
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("INVALID_EVENT");
+  });
+
   test("creates searchable structured errors", () => {
     const error = createKnoMateError("WRITE_REJECTED", "用户拒绝写回");
 

@@ -2,5 +2,56 @@
 .knomate-root {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 12px;
+  color: var(--text-normal);
+  background: var(--background-primary);
+}
+
+.knomate-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 8px;
+}
+
+.knomate-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.knomate-status {
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.knomate-messages {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+}
+
+.knomate-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.knomate-composer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+
+.knomate-input {
+  min-height: 72px;
+  resize: vertical;
 }
