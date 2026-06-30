@@ -32,4 +32,22 @@ describe("searchCombinedIndex", () => {
     expect(results.map((result) => result.path)).toEqual(["A.md", "B.md"]);
     expect(results[0]).toMatchObject({ sourceType: "keyword+vector", heading: "Intro" });
   });
+
+  test("runs keyword and vector searches in parallel", async () => {
+    const start = Date.now();
+    await searchCombinedIndex({
+      query: "agent notes",
+      topK: 5,
+      keywordSearch: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return [];
+      },
+      vectorSearch: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return [];
+      }
+    });
+
+    expect(Date.now() - start).toBeLessThan(115);
+  });
 });

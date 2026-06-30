@@ -28,9 +28,9 @@ export type BackendRuntime = {
  */
 export function createBackendRuntime(options: BackendRuntimeOptions): BackendRuntime {
   const toolRegistry = createToolRegistry(options.pluginBridge);
-  toolRegistry.registerBackendHandler("web_search", async (args) => {
-    return options.webSearchProvider.search(String(args.query), typeof args.limit === "number" ? args.limit : undefined);
-  });
+  toolRegistry.registerBackendHandler("web_search", async (args) =>
+    options.webSearchProvider.search(String(args.query), typeof args.limit === "number" ? args.limit : undefined)
+  );
 
   return {
     toolRegistry,

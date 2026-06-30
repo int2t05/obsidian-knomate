@@ -61,7 +61,7 @@ describe("KnoMate WebSocket server", () => {
         return { ok: true, content: "agent reply", toolResults: [] };
       }
     };
-    server = await startKnoMateWebSocketServer({ host: "127.0.0.1", port: 0, runner });
+    server = await startKnoMateWebSocketServer({ host: "127.0.0.1", port: 0, createRunner: () => runner });
     const socket = new WebSocket(`ws://127.0.0.1:${server.port}`);
     await readMessage(socket);
 
@@ -73,5 +73,54 @@ describe("KnoMate WebSocket server", () => {
     expect(first).toMatchObject({ event: "task_status", taskId: "task-1", status: "calling_model" });
     expect(second).toMatchObject({ event: "message", taskId: "task-1", content: "agent reply" });
     expect(third).toMatchObject({ event: "task_status", taskId: "task-1", status: "completed" });
+  });
+
+  test("routes plugin tool results back to the connection bridge", async () => {
+    server = await startKnoMateWebSocketServer({
+      host: "127.0.0.1",
+      port: 0,
+      createRunner: (bridge) => ({
+        async run(request) {
+          const result = await bridge.requestPluginTool({
+            taskId: request.taskId ?? "task",
+            callId: "call-1",
+            tool: "search_notes",
+            arguments: { query: "KnoMate" }
+          });
+          return {
+            ok: true,
+            content: result.ok ? "plugin tool completed" : "plugin tool failed",
+            toolResults: [result]
+          };
+        }
+      })
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}`);
+    await readMessage(socket);
+
+    const toolCallMessagesPromise = readMessages(socket, 2);
+    socket.send(JSON.stringify({ event: "user_message", taskId: "task-1", content: "search" }));
+    const [status, toolCall] = await toolCallMessagesPromise;
+    const messagesPromise = readMessages(socket, 2);
+    socket.send(JSON.stringify({
+      event: "tool_result",
+      taskId: "task-1",
+      callId: "call-1",
+      ok: true,
+      result: { matches: [{ path: "Notes/KnoMate.md" }] }
+    }));
+    const [message, completed] = await messagesPromise;
+    socket.close();
+
+    expect(status).toMatchObject({ event: "task_status", taskId: "task-1", status: "calling_model" });
+    expect(toolCall).toMatchObject({
+      event: "tool_call",
+      taskId: "task-1",
+      callId: "call-1",
+      tool: "search_notes",
+      arguments: { query: "KnoMate" }
+    });
+    expect(message).toMatchObject({ event: "message", taskId: "task-1", content: "plugin tool completed" });
+    expect(completed).toMatchObject({ event: "task_status", taskId: "task-1", status: "completed" });
   });
 });

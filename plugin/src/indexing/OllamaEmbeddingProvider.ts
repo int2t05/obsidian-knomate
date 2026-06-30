@@ -13,6 +13,9 @@ export type OllamaEmbeddingProviderConfig = {
   fetch?: typeof fetch;
 };
 
+/**
+ * Ollama embedding Provider，负责把文本批量映射成本地向量。
+ */
 export class OllamaEmbeddingProvider implements EmbeddingProvider {
   readonly name = "ollama";
   readonly dimensions: number;
@@ -22,30 +25,37 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
   }
 
   /**
-   * 逐条调用 Ollama embedding 接口，返回与输入顺序一致的向量。
+   * 并发调用 Ollama embedding 接口，返回与输入顺序一致的向量。
    * @param texts 待生成向量的文本列表
    * @returns 向量数组
    */
   async embedTexts(texts: string[]): Promise<number[][]> {
-    const vectors: number[][] = [];
+    return Promise.all(texts.map((text) => this.embedText(text)));
+  }
 
-    for (const text of texts) {
-      const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/api/embeddings"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: this.config.model, prompt: text })
-      });
-      const body = (await response.json()) as { embedding?: number[]; error?: string };
-      if (!response.ok || !Array.isArray(body.embedding)) {
-        throw createKnoMateError("EMBEDDING_REQUEST_FAILED", body.error ?? `Ollama embedding failed with status ${response.status}`);
-      }
-      if (body.embedding.length !== this.dimensions) {
-        throw createKnoMateError("EMBEDDING_REQUEST_FAILED", `Ollama embedding dimension mismatch: expected ${this.dimensions}, got ${body.embedding.length}`);
-      }
-      vectors.push(body.embedding);
+  private async embedText(text: string): Promise<number[]> {
+    const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/api/embeddings"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: this.config.model, prompt: text })
+    });
+    const body = await parseEmbeddingResponse(response);
+
+    if (!response.ok || !Array.isArray(body.embedding)) {
+      throw createKnoMateError("EMBEDDING_REQUEST_FAILED", body.error ?? `Ollama embedding failed with status ${response.status}`);
     }
+    if (body.embedding.length !== this.dimensions) {
+      throw createKnoMateError("EMBEDDING_REQUEST_FAILED", `Ollama embedding dimension mismatch: expected ${this.dimensions}, got ${body.embedding.length}`);
+    }
+    return body.embedding;
+  }
+}
 
-    return vectors;
+async function parseEmbeddingResponse(response: Response): Promise<{ embedding?: number[]; error?: string }> {
+  try {
+    return (await response.json()) as { embedding?: number[]; error?: string };
+  } catch {
+    return { error: `Ollama embedding failed with status ${response.status}` };
   }
 }
 

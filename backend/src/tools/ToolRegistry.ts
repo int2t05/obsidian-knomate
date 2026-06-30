@@ -7,6 +7,7 @@ import {
   createKnoMateError,
   getBuiltInToolDefinitions,
   validateToolArguments,
+  type KnoMateError,
   type ToolCallEnvelope,
   type ToolDefinition,
   type ToolName,
@@ -35,6 +36,8 @@ export function createToolRegistry(pluginBridge?: PluginToolBridge): ToolRegistr
   for (const tool of getBuiltInToolDefinitions()) {
     tools.set(tool.name, tool);
   }
+
+  const toolList = Array.from(tools.values());
 
   return {
     registerBackendHandler(tool, handler) {
@@ -80,11 +83,31 @@ export function createToolRegistry(pluginBridge?: PluginToolBridge): ToolRegistr
       }
 
       const result = await handler(call.arguments, call);
+      if (isBackendHandlerError(result)) {
+        return { taskId: call.taskId, callId: call.callId, ok: false, error: result.error };
+      }
       return { taskId: call.taskId, callId: call.callId, ok: true, result };
     },
 
     listTools() {
-      return Array.from(tools.values()).map((tool) => ({ ...tool }));
+      return toolList;
     }
   };
+}
+
+function isBackendHandlerError(value: unknown): value is { ok: false; error: KnoMateError } {
+  if (typeof value !== "object" || value === null || !("ok" in value) || !("error" in value)) {
+    return false;
+  }
+  const error = (value as { ok?: unknown; error?: unknown }).error;
+  return (value as { ok?: unknown }).ok === false && isKnoMateError(error);
+}
+
+function isKnoMateError(value: unknown): value is KnoMateError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { code?: unknown }).code === "string" &&
+    typeof (value as { message?: unknown }).message === "string"
+  );
 }

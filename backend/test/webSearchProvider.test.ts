@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createDisabledWebSearchProvider, createMockWebSearchProvider, createTavilyWebSearchProvider } from "../src/tools/webSearchProvider";
+import { createDisabledWebSearchProvider, createTavilyWebSearchProvider } from "../src/tools/webSearchProvider";
 
 describe("WebSearchProvider", () => {
   test("disabled provider returns a structured disabled error", async () => {
@@ -9,15 +9,6 @@ describe("WebSearchProvider", () => {
 
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("WEB_SEARCH_DISABLED");
-  });
-
-  test("mock provider returns URL-backed results", async () => {
-    const provider = createMockWebSearchProvider();
-
-    const result = await provider.search("KnoMate");
-
-    expect(result.ok).toBe(true);
-    expect(result.results[0]?.url).toMatch(/^https:\/\//);
   });
 
   test("Tavily provider maps search results with URLs", async () => {

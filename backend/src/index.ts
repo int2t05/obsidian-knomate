@@ -3,6 +3,7 @@
  * 边界说明：后端启动 WebSocket 服务，不直接扫描或读写 Vault。
  */
 
+import { fileURLToPath } from "node:url";
 import { defaultBackendConfig } from "./config/backendConfig";
 import { createBackendRuntime } from "./backendRuntime";
 import { createProviderFromEnv } from "./providers/providerFactory";
@@ -22,16 +23,20 @@ export function startDefaultBackend() {
     process.env.WEB_SEARCH_ENABLED === "true" && process.env.WEB_SEARCH_PROVIDER === "tavily"
       ? createTavilyWebSearchProvider({ apiKey: process.env.WEB_SEARCH_API_KEY ?? "" })
       : createDisabledWebSearchProvider();
-  const runtime = createBackendRuntime({
-    provider,
-    webSearchProvider,
-    maxToolLoops: defaultBackendConfig.maxToolLoops
+  return startKnoMateWebSocketServer({
+    ...defaultBackendConfig,
+    createRunner(pluginBridge) {
+      return createBackendRuntime({
+        provider,
+        webSearchProvider,
+        maxToolLoops: defaultBackendConfig.maxToolLoops,
+        pluginBridge
+      }).runner;
+    }
   });
-
-  return startKnoMateWebSocketServer({ ...defaultBackendConfig, runner: runtime.runner });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
   startDefaultBackend().catch((error) => {
     console.error(error);
     process.exitCode = 1;

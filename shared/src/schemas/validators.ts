@@ -5,7 +5,6 @@
 
 import Ajv, { type ErrorObject } from "ajv";
 import { createKnoMateError, type KnoMateError } from "../protocol/errors";
-import { knownEventNames } from "../protocol/events";
 import type { ToolName } from "../protocol/tools";
 import { toolArgumentSchemas } from "./toolSchemas";
 
@@ -51,8 +50,16 @@ export function validateEventEnvelope(envelope: unknown): ValidationResult {
     return { ok: false, error: createKnoMateError("INVALID_EVENT", "事件必须包含 event 字段") };
   }
 
-  if (!knownEventNames.includes(envelope.event as never)) {
+  if (!isKnownEventName(envelope.event)) {
     return { ok: false, error: createKnoMateError("INVALID_EVENT", `未知事件: ${envelope.event}`) };
+  }
+
+  if (envelope.event === "tool_call" && !isToolCallEnvelope(envelope)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "tool_call 事件缺少 taskId/callId/tool") };
+  }
+
+  if (envelope.event === "tool_result" && !isToolResultEnvelope(envelope)) {
+    return { ok: false, error: createKnoMateError("INVALID_EVENT", "tool_result 事件缺少 taskId/callId") };
   }
 
   if (envelope.event === "error" && !isStructuredError(envelope.error)) {
@@ -78,6 +85,26 @@ function isToolName(tool: string): tool is ToolName {
   return Object.prototype.hasOwnProperty.call(toolArgumentSchemas, tool);
 }
 
+function isKnownEventName(event: string): boolean {
+  switch (event) {
+    case "ready":
+    case "message":
+    case "delta":
+    case "error":
+    case "task_status":
+    case "tool_call":
+    case "write_preview":
+    case "user_message":
+    case "tool_result":
+    case "write_decision":
+    case "cancel_task":
+    case "heartbeat":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function getCompiledValidator(name: string, schema: Record<string, unknown>) {
   const cached = validators.get(name);
   if (cached) {
@@ -95,12 +122,35 @@ function formatAjvErrors(errors: ErrorObject[] | null | undefined): string {
   return errors.map((error) => `${error.instancePath || "/"} ${error.message ?? "无效"}`).join("; ");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/**
+ * 判断值是否为普通对象（非 null、非数组）。
+ * 跨包通用工具，供其他模块通过 @knomate/shared 复用。
+ */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isStructuredError(value: unknown): value is KnoMateError {
   return isRecord(value) && typeof value.code === "string" && typeof value.message === "string";
+}
+
+function isToolCallEnvelope(envelope: Record<string, unknown>): boolean {
+  return (
+    typeof envelope.taskId === "string" &&
+    typeof envelope.callId === "string" &&
+    typeof envelope.tool === "string" &&
+    isRecord(envelope.arguments)
+  );
+}
+
+function isToolResultEnvelope(envelope: Record<string, unknown>): boolean {
+  if (typeof envelope.taskId !== "string" || typeof envelope.callId !== "string" || typeof envelope.ok !== "boolean") {
+    return false;
+  }
+  if (envelope.ok === true) {
+    return Object.prototype.hasOwnProperty.call(envelope, "result");
+  }
+  return isStructuredError(envelope.error);
 }
 
 function isWritePreviewEnvelope(envelope: Record<string, unknown>): boolean {

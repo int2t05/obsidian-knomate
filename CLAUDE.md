@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 KnoMate 项目的 AI 助手上下文指令。任何 AI 助手在本仓库内工作时，必须先阅读并遵守本文件，再结合 `docs/PRD.md`、`docs/TECH.md`、`docs/PLAN.md` 执行具体任务。
+本文件是 KnoMate 项目的 AI 助手上下文指令。任何 AI 助手在本仓库内工作时，必须先阅读并遵守本文件，再结合 `docs/PRD.md`、`docs/TECH.md`、`docs/TODO.md`、`docs/API.md`、`docs/FLOW.md` 执行具体任务。
 
 ## 角色声明
 
@@ -11,8 +11,10 @@
 开发时必须以本项目文档为准：
 
 - `docs/PRD.md` 定义产品目标、用户故事、功能边界和验收标准。
-- `docs/TECH.md` 定义架构边界、模块职责、安全边界、WebSocket 协议、索引架构和 ADR。
-- `docs/PLAN.md` 定义第一版系统骨架的实施顺序、目标文件结构、测试范围和验证命令。
+- `docs/TECH.md` 定义架构边界、模块职责、安全边界、WebSocket 协议、索引架构和验证命令。
+- `docs/TODO.md` 定义当前不足和后续方向。
+- `docs/API.md` 定义 WebSocket 事件、工具 API、请求响应和错误码。
+- `docs/FLOW.md` 定义业务流程、工具流程、写回流程和数据流。
 
 ## 关键前置操作
 
@@ -21,8 +23,10 @@
 | 场景 | 必须先做 |
 |---|---|
 | 产品需求、功能范围、验收标准相关改动 | 阅读 `docs/PRD.md` |
-| 架构、模块边界、协议、安全边界、索引、写回相关改动 | 阅读 `docs/TECH.md` |
-| 执行第一版系统骨架、创建包结构、实现任务拆分 | 阅读 `docs/PLAN.md` |
+| 架构、模块边界、安全边界、索引、写回相关改动 | 阅读 `docs/TECH.md` |
+| WebSocket 事件、工具参数、请求响应、错误码相关改动 | 阅读 `docs/API.md` |
+| 业务流程、工具调用、数据流相关改动 | 阅读 `docs/FLOW.md` |
+| 当前不足、后续方向、未完成项相关改动 | 阅读 `docs/TODO.md` |
 | 参考 Agent Runtime、工具调用、Provider、WebSocket 事件风格 | 只参考 `nanobot/`，不得作为运行依赖 |
 | 参考 Obsidian 侧边栏聊天 UI、设置页、manifest、esbuild 配置 | 只参考 `obsidian-bmo-chatbot/`，不得作为运行依赖 |
 | 参考本地知识整理、关键词索引、语义相似、增量缓存思路 | 只参考 `obsidian-umbra/`，不得作为运行依赖 |
@@ -57,17 +61,17 @@ KnoMate 是一个 Obsidian 个人知识库 Agent MVP。目标是在 Obsidian 内
 | 包管理 | npm workspaces |
 | Obsidian 插件 | Obsidian Plugin API |
 | 插件构建 | esbuild |
-| 后端构建 | tsup 或 esbuild，按 `docs/PLAN.md` 第一版任务执行 |
+| 后端构建 | tsup |
 | 通信 | WebSocket，使用 `ws` |
 | Agent 后端 | AgentLoop、AgentRunner、Provider、ToolRegistry、SessionStore |
 | 模型 Provider | Ollama、OpenAI-compatible API |
 | 协议和校验 | shared TypeScript 类型、JSON Schema、Ajv |
 | 测试 | Vitest、happy-dom |
-| 索引 | 插件内 TypeScript 关键词索引、`EmbeddingProvider` 接口、`HashEmbeddingProvider` 测试实现、`VectorIndex` |
+| 索引 | 插件内 TypeScript 关键词索引、`EmbeddingProvider` 接口、`OllamaEmbeddingProvider`、`VectorIndex` |
 
 ## 常用命令
 
-当前仓库的源码骨架可能尚未完全落地。创建 `package.json` 和三个 workspace 后，必须按 `docs/PLAN.md` 提供以下统一命令：
+仓库使用 npm workspaces，常用验证命令如下：
 
 ```bash
 npm install
@@ -112,16 +116,17 @@ npm run build
 | `CLAUDE.md` | AI 助手项目上下文指令 |
 | `.gitignore` | 本地依赖、构建产物、运行数据、密钥和参考仓库忽略规则；修改时只能追加，不能整体覆盖 |
 | `docs/PRD.md` | 产品需求、用户故事、功能需求、非目标、验收标准 |
-| `docs/TECH.md` | 技术架构、模块边界、Agent Runtime、WebSocket 协议、索引、写回、安全边界、ADR |
-| `docs/PLAN.md` | 第一版 MVP 系统骨架实施计划、目标文件结构、任务顺序、测试策略 |
-| `docs/prompts/prd.md` | PRD 生成或维护相关提示词 |
+| `docs/TECH.md` | 技术架构、模块边界、Agent Runtime、WebSocket 协议、索引、写回、安全边界 |
+| `docs/TODO.md` | 当前不足和后续方向 |
+| `docs/API.md` | WebSocket 事件、工具 API、请求响应和错误码 |
+| `docs/FLOW.md` | 业务流程、工具调用、写回、联网搜索、设置和失败处理数据流 |
 | `plugin/` | 计划中的 Obsidian 插件 workspace，负责 UI、设置、后端进程管理、WebSocket 客户端、本地索引、Vault 工具执行、写回确认 |
 | `plugin/src/main.ts` | 插件入口，注册 view、设置页、命令、Vault 事件和生命周期 |
 | `plugin/src/views/KnoMateView.ts` | 侧边栏聊天视图、任务状态、连接状态、写回确认入口 |
 | `plugin/src/settings/` | 插件设置模型和设置页，包含 Ollama、OpenAI-compatible、联网搜索、索引、写回目录等配置 |
 | `plugin/src/ws/KnoMateClient.ts` | 插件到后端的 WebSocket 客户端、事件分发、工具结果和写回决策发送 |
 | `plugin/src/backend/BackendProcessManager.ts` | 插件内后端子进程启动、端口检查、停止和日志路径管理 |
-| `plugin/src/indexing/` | Markdown 解析、关键词索引、EmbeddingProvider、HashEmbeddingProvider、VectorIndex、IndexStore |
+| `plugin/src/indexing/` | Markdown 解析、关键词索引、EmbeddingProvider、OllamaEmbeddingProvider、VectorIndex、IndexStore |
 | `plugin/src/tools/pluginTools.ts` | 插件端工具执行层：`read_current_note`、`search_notes`、`get_note_by_path`、`propose_note_write` |
 | `plugin/src/writeback/` | 写回预览、diff 预览、Vault API 写入模块 |
 | `plugin/test/` | 插件测试目录，使用真实 fixture 或可复现本地数据，禁止 mock 测试 |
@@ -145,7 +150,7 @@ npm run build
 
 ### 始终要做 (Always do)
 
-- 始终先读 `docs/PRD.md`、`docs/TECH.md`、`docs/PLAN.md` 中与任务相关的部分，再修改代码。
+- 始终先读 `docs/PRD.md`、`docs/TECH.md`、`docs/TODO.md`、`docs/API.md`、`docs/FLOW.md` 中与任务相关的部分，再修改代码。
 - 始终保持 `plugin/`、`backend/`、`shared/` 的职责边界清晰。
 - 始终把跨包协议、事件类型、工具 schema、错误码放入 `shared/`。
 - 始终让所有 Vault 读写经由 `plugin/` 和 Obsidian Vault API 执行。
@@ -217,8 +222,9 @@ export function createWritePreview(proposal: WriteProposal): WritePreview {
 
 - `docs/PRD.md`
 - `docs/TECH.md`
-- `docs/PLAN.md`
-- `docs/prompts/prd.md`
+- `docs/TODO.md`
+- `docs/API.md`
+- `docs/FLOW.md`
 
 参考源码：
 

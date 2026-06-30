@@ -48,4 +48,25 @@ describe("ToolRegistry", () => {
       results: [{ title: "结果:Obsidian 插件", url: "https://example.com/source" }]
     });
   });
+  test("preserves backend handler error envelopes", async () => {
+    const registry = createToolRegistry();
+    registry.registerBackendHandler("web_search", async () => ({
+      ok: false,
+      error: { code: "WEB_SEARCH_DISABLED", message: "disabled" }
+    }));
+
+    const result = await registry.execute({
+      taskId: "task-1",
+      callId: "call-1",
+      tool: "web_search",
+      arguments: { query: "Obsidian" }
+    });
+
+    expect(result).toMatchObject({
+      taskId: "task-1",
+      callId: "call-1",
+      ok: false,
+      error: { code: "WEB_SEARCH_DISABLED", message: "disabled" }
+    });
+  });
 });

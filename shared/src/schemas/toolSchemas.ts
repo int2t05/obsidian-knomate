@@ -100,5 +100,9 @@ const toolDefinitions: ToolDefinition[] = [
  * @returns 可传给模型和工具注册器的工具定义
  */
 export function getBuiltInToolDefinitions(): ToolDefinition[] {
-  return toolDefinitions.map((tool) => ({ ...tool }));
+  return toolDefinitions.map((tool) => ({ ...tool, parameters: cloneSchema(tool.parameters) }));
+}
+
+function cloneSchema<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }

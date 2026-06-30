@@ -42,4 +42,21 @@ describe("shared tool schemas", () => {
     expect(allowed.ok).toBe(true);
     expect(rejected.ok).toBe(false);
   });
+
+  test("returns independent tool definition schemas", () => {
+    const first = getBuiltInToolDefinitions();
+    const searchNotes = first.find((tool) => tool.name === "search_notes");
+    if (!searchNotes) {
+      throw new Error("search_notes missing");
+    }
+    (searchNotes.parameters.properties as Record<string, unknown>).query = { type: "number" };
+
+    const second = getBuiltInToolDefinitions();
+    const secondSearchNotes = second.find((tool) => tool.name === "search_notes");
+
+    expect((secondSearchNotes?.parameters.properties as Record<string, unknown>).query).toEqual({
+      type: "string",
+      minLength: 1
+    });
+  });
 });

@@ -18,7 +18,7 @@ export type CombinedSearchResult = {
 export type CombinedSearchOptions = {
   query: string;
   topK: number;
-  keywordSearch(query: string, topK: number): KeywordSearchResult[];
+  keywordSearch(query: string, topK: number): KeywordSearchResult[] | Promise<KeywordSearchResult[]>;
   vectorSearch(query: string, topK: number): Promise<VectorSearchResult[]>;
 };
 
@@ -29,8 +29,10 @@ export type CombinedSearchOptions = {
  */
 export async function searchCombinedIndex(options: CombinedSearchOptions): Promise<CombinedSearchResult[]> {
   const byLocation = new Map<string, CombinedSearchResult>();
-  const keywordResults = options.keywordSearch(options.query, options.topK);
-  const vectorResults = await options.vectorSearch(options.query, options.topK);
+  const [keywordResults, vectorResults] = await Promise.all([
+    options.keywordSearch(options.query, options.topK),
+    options.vectorSearch(options.query, options.topK)
+  ]);
 
   for (const result of keywordResults) {
     upsertResult(byLocation, toCombinedResult(result, "keyword"));

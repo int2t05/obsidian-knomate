@@ -63,4 +63,27 @@ describe("vaultWriter", () => {
     expect(result.ok).toBe(false);
     expect(vault.files.get("A.md")).toBe("original");
   });
+
+  test("fails create_note when the adapter cannot check file existence", async () => {
+    const files = new Map<string, string>();
+    const writer = createVaultWriter({
+      async create(path, content) {
+        files.set(path, content);
+      },
+      async read() {
+        return "";
+      },
+      async modify() {
+        return undefined;
+      }
+    } as never);
+
+    const result = await writer.write({
+      accepted: true,
+      proposal: { action: "create_note", targetPath: "A.md", content: "A" }
+    });
+
+    expect(result.ok).toBe(false);
+    expect(files.size).toBe(0);
+  });
 });

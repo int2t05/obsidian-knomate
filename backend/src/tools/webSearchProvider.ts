@@ -1,6 +1,6 @@
 /**
- * 文件功能：定义后端联网搜索 Provider 骨架。
- * 边界说明：联网搜索默认关闭，关闭时不得发出真实外部请求。
+ * 文件功能：定义后端联网搜索 Provider。
+ * 边界说明：联网搜索默认关闭；关闭时不得发起外部请求，启用时只通过显式配置的 Tavily API 调用。
  */
 
 import { createKnoMateError, type KnoMateError } from "@knomate/shared";
@@ -42,27 +42,6 @@ export function createDisabledWebSearchProvider(): WebSearchProvider {
       return {
         ok: false,
         error: createKnoMateError("WEB_SEARCH_DISABLED", "联网搜索未启用")
-      };
-    }
-  };
-}
-
-/**
- * 创建用于本地测试的搜索 Provider。
- * @returns 返回固定 URL 结果的 Provider
- */
-export function createMockWebSearchProvider(): WebSearchProvider {
-  return {
-    name: "mock",
-    async search(query: string, limit = 3) {
-      const count = Math.max(1, Math.min(limit, 3));
-      return {
-        ok: true,
-        results: Array.from({ length: count }, (_, index) => ({
-          title: `${query} source ${index + 1}`,
-          url: `https://example.com/search/${encodeURIComponent(query)}/${index + 1}`,
-          snippet: `Mock result for ${query}`
-        }))
       };
     }
   };

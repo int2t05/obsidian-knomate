@@ -93,4 +93,60 @@ describe("AgentRunner", () => {
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("MODEL_REQUEST_FAILED");
   });
+
+  test("rejects empty final provider content", async () => {
+    const runner = createAgentRunner({
+      provider: new SequenceProvider([{ type: "final", content: "   " }]),
+      toolRegistry: createToolRegistry(),
+      maxToolLoops: 3
+    });
+
+    const result = await runner.run({ messages: [{ role: "user", content: "hello" }] });
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("MODEL_REQUEST_FAILED");
+  });
+
+  test("rejects empty tool call responses", async () => {
+    const runner = createAgentRunner({
+      provider: new SequenceProvider([{ type: "tool_calls", toolCalls: [] }]),
+      toolRegistry: createToolRegistry(),
+      maxToolLoops: 3
+    });
+
+    const result = await runner.run({ messages: [{ role: "user", content: "hello" }] });
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("MODEL_REQUEST_FAILED");
+  });
+
+  test("executes multiple tool calls in parallel", async () => {
+    const registry = createToolRegistry();
+    registry.registerBackendHandler("web_search", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return { results: [] };
+    });
+    const runner = createAgentRunner({
+      provider: new SequenceProvider([
+        {
+          type: "tool_calls",
+          toolCalls: [
+            { callId: "call-1", tool: "web_search", arguments: { query: "a" } },
+            { callId: "call-2", tool: "web_search", arguments: { query: "b" } }
+          ]
+        },
+        { type: "final", content: "done" }
+      ]),
+      toolRegistry: registry,
+      maxToolLoops: 3
+    });
+
+    const start = Date.now();
+    const result = await runner.run({ messages: [{ role: "user", content: "hello" }] });
+    const elapsedMs = Date.now() - start;
+
+    expect(result.ok).toBe(true);
+    expect(result.toolResults).toHaveLength(2);
+    expect(elapsedMs).toBeLessThan(110);
+  });
 });

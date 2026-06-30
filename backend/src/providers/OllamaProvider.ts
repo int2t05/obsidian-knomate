@@ -12,6 +12,9 @@ export type OllamaProviderConfig = {
   fetch?: typeof fetch;
 };
 
+/**
+ * Ollama chat Provider，负责把 `/api/chat` 响应转换成统一运行时格式。
+ */
 export class OllamaProvider implements AgentProvider {
   readonly name = "ollama";
 
@@ -25,6 +28,7 @@ export class OllamaProvider implements AgentProvider {
   async chat(request: ProviderRequest): Promise<ProviderResponse> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    timeout.unref?.();
 
     try {
       const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/api/chat"), {

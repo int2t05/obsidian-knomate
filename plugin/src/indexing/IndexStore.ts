@@ -16,11 +16,10 @@ export type IndexStorage = {
 };
 
 /**
- * 创建内存索引存储。
- * @returns 可保存索引快照的测试存储
+ * 创建进程内索引存储。
+ * @returns 当前插件进程期可保存索引快照的存储端口
  */
 export function createMemoryIndexStore(): IndexStorage {
-  // TODO: 用 Obsidian 插件 data API 实现 files/chunks/keyword/vector 快照持久化和损坏索引重建。
   let snapshot: IndexSnapshot | undefined;
   return {
     async read() {

@@ -8,7 +8,7 @@ import type { WriteProposal } from "./writePreview";
 
 export type VaultWriteAdapter = {
   create(path: string, content: string): Promise<void>;
-  exists?(path: string): Promise<boolean>;
+  exists(path: string): Promise<boolean>;
   read(path: string): Promise<string>;
   modify(path: string, content: string): Promise<void>;
 };
@@ -40,7 +40,13 @@ export function createVaultWriter(vault: VaultWriteAdapter): VaultWriter {
 
       try {
         if (decision.proposal.action === "create_note") {
-          if (await vault.exists?.(decision.proposal.targetPath)) {
+          if (typeof vault.exists !== "function") {
+            return {
+              ok: false,
+              error: createKnoMateError("WRITE_FAILED", "Vault adapter must check whether a target note already exists")
+            };
+          }
+          if (await vault.exists(decision.proposal.targetPath)) {
             return {
               ok: false,
               error: createKnoMateError("WRITE_FAILED", `Target note already exists: ${decision.proposal.targetPath}`)

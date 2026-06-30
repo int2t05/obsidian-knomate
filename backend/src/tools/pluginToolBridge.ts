@@ -1,6 +1,6 @@
 /**
  * 文件功能：把后端 plugin scope 工具调用桥接到 Obsidian 插件。
- * 边界说明：后端只发送工具请求并等待结果，不直接读取或写入 Vault。
+ * 边界说明：后端只发送工具请求并等待插件结果，不直接读写 Vault。
  */
 
 import { createKnoMateError, type ToolCallEnvelope, type ToolResultEnvelope } from "@knomate/shared";
@@ -13,6 +13,13 @@ export type PluginToolBridgeOptions = {
 export type PluginToolBridge = {
   requestPluginTool(call: ToolCallEnvelope): Promise<ToolResultEnvelope>;
   resolveToolResult(result: ToolResultEnvelope): void;
+  destroy(reason?: string): void;
+};
+
+type PendingToolCall = {
+  call: ToolCallEnvelope;
+  resolve(result: ToolResultEnvelope): void;
+  timeout: ReturnType<typeof setTimeout>;
 };
 
 /**
@@ -21,14 +28,14 @@ export type PluginToolBridge = {
  * @returns 可请求插件工具并接收结果的桥对象
  */
 export function createPluginToolBridge(options: PluginToolBridgeOptions): PluginToolBridge {
-  const pending = new Map<string, (result: ToolResultEnvelope) => void>();
+  const pending = new Map<string, PendingToolCall>();
 
   return {
     async requestPluginTool(call) {
       const resultPromise = new Promise<ToolResultEnvelope>((resolve) => {
-        pending.set(call.callId, resolve);
-        setTimeout(() => {
-          if (!pending.has(call.callId)) {
+        const timeout = setTimeout(() => {
+          const entry = pending.get(call.callId);
+          if (!entry) {
             return;
           }
           pending.delete(call.callId);
@@ -38,7 +45,10 @@ export function createPluginToolBridge(options: PluginToolBridgeOptions): Plugin
             ok: false,
             error: createKnoMateError("PLUGIN_TOOL_TIMEOUT", `插件工具超时: ${call.tool}`)
           });
-        }, options.timeoutMs).unref?.();
+        }, options.timeoutMs);
+        timeout.unref?.();
+
+        pending.set(call.callId, { call, resolve, timeout });
       });
 
       await options.sendToolCall(call);
@@ -46,12 +56,26 @@ export function createPluginToolBridge(options: PluginToolBridgeOptions): Plugin
     },
 
     resolveToolResult(result) {
-      const resolve = pending.get(result.callId);
-      if (!resolve) {
+      const entry = pending.get(result.callId);
+      if (!entry) {
         return;
       }
       pending.delete(result.callId);
-      resolve(result);
+      clearTimeout(entry.timeout);
+      entry.resolve(result);
+    },
+
+    destroy(reason = "websocket disconnected") {
+      for (const [callId, entry] of pending) {
+        pending.delete(callId);
+        clearTimeout(entry.timeout);
+        entry.resolve({
+          taskId: entry.call.taskId,
+          callId: entry.call.callId,
+          ok: false,
+          error: createKnoMateError("WEBSOCKET_DISCONNECTED", `Plugin WebSocket disconnected: ${reason}`)
+        });
+      }
     }
   };
 }

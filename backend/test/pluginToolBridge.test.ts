@@ -28,4 +28,30 @@ describe("pluginToolBridge", () => {
     expect(result.ok).toBe(true);
     expect(result.result).toEqual({ title: "当前笔记" });
   });
+
+  test("fails pending tool calls when bridge is destroyed", async () => {
+    const bridge = createPluginToolBridge({
+      timeoutMs: 10_000,
+      sendToolCall: () => undefined
+    });
+
+    const pendingResult = bridge.requestPluginTool({
+      taskId: "task-1",
+      callId: "call-1",
+      tool: "search_notes",
+      arguments: { query: "KnoMate" }
+    });
+
+    bridge.destroy("socket closed");
+
+    await expect(pendingResult).resolves.toMatchObject({
+      taskId: "task-1",
+      callId: "call-1",
+      ok: false,
+      error: {
+        code: "WEBSOCKET_DISCONNECTED",
+        message: expect.stringContaining("socket closed")
+      }
+    });
+  });
 });

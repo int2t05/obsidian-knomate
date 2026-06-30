@@ -15,6 +15,36 @@ describe("shared protocol", () => {
     expect(result.error?.code).toBe("INVALID_EVENT");
   });
 
+  test("recognizes every protocol event name", () => {
+    const envelopes = [
+      { event: "ready", connectionId: "conn-1" },
+      { event: "message", content: "done" },
+      { event: "delta", content: "part" },
+      { event: "error", error: createKnoMateError("MODEL_TIMEOUT", "timeout") },
+      { event: "task_status", status: "completed" },
+      { event: "tool_call", taskId: "task-1", callId: "call-1", tool: "search_notes", arguments: {} },
+      {
+        event: "write_preview",
+        taskId: "task-1",
+        preview: {
+          proposalId: "proposal-1",
+          operation: "create_note",
+          targetPath: "Inbox/New.md",
+          content: "# New",
+          summary: "Create",
+          sources: []
+        }
+      },
+      { event: "user_message", content: "hello" },
+      { event: "tool_result", taskId: "task-1", callId: "call-1", ok: true, result: {} },
+      { event: "write_decision", taskId: "task-1", accepted: false },
+      { event: "cancel_task", taskId: "task-1" },
+      { event: "heartbeat", timestamp: 1 }
+    ];
+
+    expect(envelopes.every((envelope) => validateEventEnvelope(envelope).ok)).toBe(true);
+  });
+
   test("requires structured error envelopes to include code and message", () => {
     const result = validateEventEnvelope({ event: "error", error: { code: "MODEL_TIMEOUT" } });
 
@@ -62,6 +92,27 @@ describe("shared protocol", () => {
 
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("INVALID_EVENT");
+  });
+
+  test("rejects malformed tool call and tool result envelopes", () => {
+    const badCall = validateEventEnvelope({
+      event: "tool_call",
+      taskId: "task-1",
+      callId: "call-1",
+      tool: "search_notes",
+      arguments: "query=notes"
+    });
+    const badResult = validateEventEnvelope({
+      event: "tool_result",
+      taskId: "task-1",
+      callId: "call-1",
+      ok: false
+    });
+
+    expect(badCall.ok).toBe(false);
+    expect(badCall.error?.code).toBe("INVALID_EVENT");
+    expect(badResult.ok).toBe(false);
+    expect(badResult.error?.code).toBe("INVALID_EVENT");
   });
 
   test("creates searchable structured errors", () => {

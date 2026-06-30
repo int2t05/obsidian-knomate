@@ -31,4 +31,28 @@ describe("KeywordIndex", () => {
     expect(index.search("1", 3)).toEqual([]);
     expect(index.search("meaningful", 3)).toHaveLength(1);
   });
+
+  test("adds chunks in batches", () => {
+    const index = createKeywordIndex();
+    index.addChunks([
+      {
+        chunkId: "chunk-1",
+        path: "A.md",
+        title: "Alpha",
+        heading: "Intro",
+        tags: [],
+        content: "local agent"
+      },
+      {
+        chunkId: "chunk-2",
+        path: "B.md",
+        title: "Beta",
+        heading: "Intro",
+        tags: [],
+        content: "vault search"
+      }
+    ]);
+
+    expect(index.search("vault", 3)[0]?.path).toBe("B.md");
+  });
 });

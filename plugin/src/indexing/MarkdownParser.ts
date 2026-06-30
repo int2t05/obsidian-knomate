@@ -36,7 +36,7 @@ export function parseMarkdownNote(path: string, content: string): ParsedMarkdown
   const { body, frontmatter } = splitFrontmatter(content);
   const lines = body.split(/\r?\n/);
   const headings = collectHeadings(lines);
-  const title = frontmatter.title ?? headings[0]?.text ?? path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? path;
+  const title = frontmatter.title || headings[0]?.text || path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") || path;
   const tags = frontmatter.tags;
 
   return {
@@ -72,7 +72,7 @@ function parseSimpleFrontmatter(raw: string): { title?: string; tags: string[] }
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.startsWith("title:")) {
-      title = trimmed.slice("title:".length).trim().replace(/^["']|["']$/g, "");
+      title = stripPairedQuotes(trimmed.slice("title:".length).trim());
       readingTags = false;
       continue;
     }
@@ -80,16 +80,30 @@ function parseSimpleFrontmatter(raw: string): { title?: string; tags: string[] }
       readingTags = true;
       const inline = trimmed.slice("tags:".length).trim();
       if (inline) {
-        tags.push(...inline.replace(/^\[|\]$/g, "").split(",").map((tag) => tag.trim()).filter(Boolean));
+        tags.push(
+          ...inline
+            .replace(/^\[|\]$/g, "")
+            .split(",")
+            .map((tag) => stripPairedQuotes(tag.trim()))
+            .filter(Boolean)
+        );
       }
       continue;
     }
     if (readingTags && trimmed.startsWith("-")) {
-      tags.push(trimmed.slice(1).trim());
+      tags.push(stripPairedQuotes(trimmed.slice(1).trim()));
     }
   }
 
   return title ? { title, tags } : { tags };
+}
+
+function stripPairedQuotes(value: string): string {
+  const first = value.at(0);
+  const last = value.at(-1);
+  return value.length >= 2 && ((first === "\"" && last === "\"") || (first === "'" && last === "'"))
+    ? value.slice(1, -1)
+    : value;
 }
 
 function collectHeadings(lines: string[]): ParsedHeading[] {
@@ -120,7 +134,7 @@ function createHeadingChunks(
 
   return headings.map((heading, index) => {
     const next = headings[index + 1];
-    const start = heading.line;
+    const start = heading.line - 1;
     const end = next ? next.line - 1 : lines.length;
     return {
       chunkId: `${path}#${heading.line}`,

@@ -13,6 +13,9 @@ export type OpenAICompatibleProviderConfig = {
   fetch?: typeof fetch;
 };
 
+/**
+ * OpenAI-compatible chat Provider，负责把 chat completions 响应映射为统一运行时格式。
+ */
 export class OpenAICompatibleProvider implements AgentProvider {
   readonly name = "openai-compatible";
 
@@ -26,6 +29,7 @@ export class OpenAICompatibleProvider implements AgentProvider {
   async chat(request: ProviderRequest): Promise<ProviderResponse> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    timeout.unref?.();
 
     try {
       const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/chat/completions"), {

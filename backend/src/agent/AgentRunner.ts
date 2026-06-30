@@ -46,40 +46,39 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
       const messages = [...request.messages];
       const toolResults: ToolResultEnvelope[] = [];
 
-      for (let loop = 0; loop <= options.maxToolLoops; loop += 1) {
-        if (loop === options.maxToolLoops) {
+      for (let loop = 0; loop < options.maxToolLoops; loop += 1) {
+        const response = await callProvider(options, messages, toolResults);
+        if (!response.ok) {
+          return response;
+        }
+
+        if (response.value.type === "final") {
+          if (!response.value.content.trim()) {
+            return {
+              ok: false,
+              error: createKnoMateError("MODEL_REQUEST_FAILED", "Model returned empty final content"),
+              toolResults
+            };
+          }
+          return { ok: true, content: response.value.content, toolResults };
+        }
+
+        if (response.value.toolCalls.length === 0) {
           return {
             ok: false,
-            error: createKnoMateError("TOOL_LOOP_LIMIT_EXCEEDED", "工具循环次数超过限制"),
+            error: createKnoMateError("MODEL_REQUEST_FAILED", "Model returned an empty tool_calls array"),
             toolResults
           };
         }
 
-        let response;
-        try {
-          response = await options.provider.chat({ messages, tools: options.toolRegistry.listTools() });
-        } catch (error) {
-          return {
-            ok: false,
-            error: createKnoMateError("MODEL_REQUEST_FAILED", String(error)),
-            toolResults
-          };
-        }
-        if (response.type === "final") {
-          return { ok: true, content: response.content, toolResults };
-        }
-
-        for (const toolCall of response.toolCalls) {
-          const result = await options.toolRegistry.execute({
-            taskId,
-            callId: toolCall.callId,
-            tool: toolCall.tool,
-            arguments: toolCall.arguments
-          });
+        const results = await Promise.all(
+          response.value.toolCalls.map(async (toolCall) => executeToolCall(options, taskId, toolCall))
+        );
+        for (const result of results) {
           toolResults.push(result);
           messages.push({
             role: "tool",
-            toolCallId: toolCall.callId,
+            toolCallId: result.callId,
             content: JSON.stringify(result)
           });
         }
@@ -92,4 +91,42 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
       };
     }
   };
+}
+
+async function callProvider(
+  options: AgentRunnerOptions,
+  messages: ChatMessage[],
+  toolResults: ToolResultEnvelope[]
+) {
+  try {
+    return { ok: true as const, value: await options.provider.chat({ messages, tools: options.toolRegistry.listTools() }) };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error: createKnoMateError("MODEL_REQUEST_FAILED", String(error)),
+      toolResults
+    };
+  }
+}
+
+async function executeToolCall(
+  options: AgentRunnerOptions,
+  taskId: string,
+  toolCall: { callId: string; tool: string; arguments: Record<string, unknown> }
+): Promise<ToolResultEnvelope> {
+  try {
+    return await options.toolRegistry.execute({
+      taskId,
+      callId: toolCall.callId,
+      tool: toolCall.tool,
+      arguments: toolCall.arguments
+    });
+  } catch (error) {
+    return {
+      taskId,
+      callId: toolCall.callId,
+      ok: false,
+      error: createKnoMateError("MODEL_REQUEST_FAILED", String(error))
+    };
+  }
 }

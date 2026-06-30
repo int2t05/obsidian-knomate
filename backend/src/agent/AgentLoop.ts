@@ -3,31 +3,48 @@
  * 边界说明：Loop 发布任务状态并调用 Runner，不直接处理 Vault 写入。
  */
 
-import type { TaskStatus } from "@knomate/shared";
+import type { TaskStatus, WritePreviewPayload } from "@knomate/shared";
 import type { AgentRunner } from "./AgentRunner";
+import type { SessionStore } from "./SessionStore";
 import type { ChatMessage } from "../providers/Provider";
 
 export type AgentLoopEvents = {
   onStatus(status: TaskStatus): void;
   onMessage(content: string): void;
+  onWritePreview?(preview: WritePreviewPayload): void;
 };
 
+/**
+ * 单次 Agent 任务编排器，负责把 Runner 结果转换成 UI 可消费的事件。
+ */
 export class AgentLoop {
   constructor(
     private readonly runner: AgentRunner,
-    private readonly events: AgentLoopEvents
+    private readonly events: AgentLoopEvents,
+    private readonly sessionStore?: SessionStore
   ) {}
 
   /**
    * 执行一次用户消息任务。
    * @param content 用户输入内容
+   * @param taskId 可选任务标识
    * @returns Runner 的最终结果
    */
   async runUserMessage(content: string, taskId?: string) {
     this.events.onStatus("calling_model");
-    const messages: ChatMessage[] = [{ role: "user", content }];
+    const session = taskId && this.sessionStore ? this.sessionStore.getOrCreate(taskId) : undefined;
+    const userMessage: ChatMessage = { role: "user", content };
+    const messages: ChatMessage[] = [...(session?.messages ?? []), userMessage];
     const result = await this.runner.run(taskId === undefined ? { messages } : { taskId, messages });
+
+    for (const toolResult of result.toolResults) {
+      if (toolResult.ok && isWritePreviewResult(toolResult.result)) {
+        this.events.onWritePreview?.(toolResult.result.preview);
+      }
+    }
+
     if (result.ok) {
+      session?.messages.push(userMessage, { role: "assistant", content: result.content });
       this.events.onMessage(result.content);
       this.events.onStatus("completed");
     } else {
@@ -35,4 +52,12 @@ export class AgentLoop {
     }
     return result;
   }
+}
+
+function isWritePreviewResult(value: unknown): value is { preview: WritePreviewPayload } {
+  if (typeof value !== "object" || value === null || !("preview" in value)) {
+    return false;
+  }
+  const preview = (value as { preview?: unknown }).preview;
+  return typeof preview === "object" && preview !== null;
 }

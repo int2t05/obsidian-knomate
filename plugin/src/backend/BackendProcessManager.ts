@@ -1,6 +1,6 @@
 /**
- * 文件功能：管理插件内本地后端进程启动参数。
- * 边界说明：这里仅生成和判断启动行为，真实进程启动需由 Obsidian/Electron 环境执行。
+ * 文件功能：管理插件内本地后端进程启动参数和生命周期。
+ * 边界说明：这里不读取 Vault，只负责健康检查、启动命令生成和进程停止。
  */
 
 export type BackendLaunchOptions = {
@@ -12,6 +12,21 @@ export type BackendLaunchCommand = {
   command: string;
   args: string[];
   env: Record<string, string>;
+};
+
+export type BackendProcessHandle = {
+  stop(): void;
+};
+
+export type BackendProcessManagerOptions = {
+  launch: BackendLaunchOptions;
+  isHealthy(): Promise<boolean>;
+  spawn(command: string, args: string[], env: Record<string, string>): BackendProcessHandle;
+};
+
+export type BackendProcessManager = {
+  start(): Promise<void>;
+  stop(): void;
 };
 
 /**
@@ -29,12 +44,35 @@ export async function shouldStartBackend(isHealthy: () => Promise<boolean>): Pro
  * @returns 可传给子进程的命令描述
  */
 export function createBackendLaunchCommand(options: BackendLaunchOptions): BackendLaunchCommand {
-  // TODO: 在 Obsidian/Electron 环境接入真实 child_process 启动、健康检查、日志路径和卸载关闭。
   return {
     command: "node",
     args: [options.backendEntry],
     env: {
       KNOMATE_BACKEND_PORT: String(options.port)
+    }
+  };
+}
+
+/**
+ * 创建后端进程管理器。
+ * @param options 启动参数、健康检查和进程创建函数
+ * @returns 可启动和停止本地后端的管理器
+ */
+export function createBackendProcessManager(options: BackendProcessManagerOptions): BackendProcessManager {
+  let processHandle: BackendProcessHandle | undefined;
+
+  return {
+    async start() {
+      if (!(await shouldStartBackend(options.isHealthy))) {
+        return;
+      }
+      const launch = createBackendLaunchCommand(options.launch);
+      processHandle = options.spawn(launch.command, launch.args, launch.env);
+    },
+
+    stop() {
+      processHandle?.stop();
+      processHandle = undefined;
     }
   };
 }

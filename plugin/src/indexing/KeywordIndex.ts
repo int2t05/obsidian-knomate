@@ -12,6 +12,7 @@ export type KeywordSearchResult = MarkdownChunk & {
 
 export type KeywordIndex = {
   addChunk(chunk: MarkdownChunk): void;
+  addChunks(chunks: MarkdownChunk[]): void;
   search(query: string, topK: number): KeywordSearchResult[];
 };
 
@@ -23,13 +24,21 @@ export function createKeywordIndex(): KeywordIndex {
   const chunks = new Map<string, MarkdownChunk>();
   const inverted = new Map<string, Set<string>>();
 
+  function addChunk(chunk: MarkdownChunk): void {
+    chunks.set(chunk.chunkId, chunk);
+    for (const token of tokenize([chunk.path, chunk.title, chunk.heading, chunk.content, ...chunk.tags].join(" "))) {
+      const ids = inverted.get(token) ?? new Set<string>();
+      ids.add(chunk.chunkId);
+      inverted.set(token, ids);
+    }
+  }
+
   return {
-    addChunk(chunk) {
-      chunks.set(chunk.chunkId, chunk);
-      for (const token of tokenize([chunk.path, chunk.title, chunk.heading, chunk.content, ...chunk.tags].join(" "))) {
-        const ids = inverted.get(token) ?? new Set<string>();
-        ids.add(chunk.chunkId);
-        inverted.set(token, ids);
+    addChunk,
+
+    addChunks(batch) {
+      for (const chunk of batch) {
+        addChunk(chunk);
       }
     },
 
@@ -40,12 +49,13 @@ export function createKeywordIndex(): KeywordIndex {
           scores.set(id, (scores.get(id) ?? 0) + 1);
         }
       }
+
       return Array.from(scores.entries())
         .sort((a, b) => b[1] - a[1])
         .slice(0, topK)
-        .map(([id, score]) => {
-          const chunk = chunks.get(id)!;
-          return { ...chunk, score, snippet: chunk.content.slice(0, 160) };
+        .flatMap(([id, score]) => {
+          const chunk = chunks.get(id);
+          return chunk ? [{ ...chunk, score, snippet: chunk.content.slice(0, 160) }] : [];
         });
     }
   };

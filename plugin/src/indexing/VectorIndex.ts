@@ -1,6 +1,6 @@
 /**
  * 文件功能：维护可替换 embedding Provider 的向量检索索引。
- * 边界说明：当前只存储本地内存索引，后续持久化由 IndexStore 负责。
+ * 边界说明：当前只存储本地内存索引，不接触 Vault 文件系统。
  */
 
 import type { EmbeddingProvider } from "./EmbeddingProvider";
@@ -27,7 +27,6 @@ export type VectorIndex = {
  * @returns 可新增片段并搜索的向量索引
  */
 export function createVectorIndex(provider: EmbeddingProvider): VectorIndex {
-  // TODO: 接入 IndexStore 持久化向量条目，并在文件 modify/delete/rename 时更新或移除对应 chunk。
   const entries: Array<VectorChunk & { vector: number[] }> = [];
 
   return {
