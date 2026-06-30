@@ -12,12 +12,14 @@ export type AgentRunnerOptions = {
   toolRegistry: ToolRegistry;
   maxToolLoops: number;
   onDelta?: (content: string) => void;
+  onToolCall?: (tool: string) => void;
 };
 
 export type AgentRunnerRequest = {
   taskId?: string;
   messages: ChatMessage[];
   onDelta?: (content: string) => void;
+  onToolCall?: (tool: string) => void;
 };
 
 export type AgentRunnerResult =
@@ -72,6 +74,11 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
             error: createKnoMateError("MODEL_REQUEST_FAILED", "Model returned an empty tool_calls array"),
             toolResults
           };
+        }
+
+        const reportTool = request.onToolCall ?? options.onToolCall;
+        for (const tc of response.value.toolCalls) {
+          reportTool?.(tc.tool);
         }
 
         const results = await Promise.all(

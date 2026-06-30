@@ -19,6 +19,8 @@ import type { WriteProposal } from "./writeback/writePreview";
 import { createKnoMateClientController, type KnoMateClientController } from "./ws/KnoMateClient";
 import { createMemoryMessageHistoryStore, type MessageHistoryStorage } from "./chat/messageHistoryStore";
 
+export type IndexSnapshot = { fingerprint: string; files: number; chunks: number; lastBuiltAt: string };
+
 export type KnoMateRuntime = {
   readonly client: KnoMateClientController;
   readonly tools: PluginToolExecutor;
@@ -26,6 +28,7 @@ export type KnoMateRuntime = {
   rebuildIndex(): Promise<void>;
   showIndexStatus(): void;
   close(): void;
+  getIndexSnapshot(): IndexSnapshot;
 };
 
 type IndexState = {
@@ -45,6 +48,7 @@ export type KnoMateRuntimeOptions = {
   settings: KnoMateSettings;
   messageHistory?: MessageHistoryStorage;
   initialMessages?: Array<{ role: string; content: string }>;
+  indexSnapshot?: IndexSnapshot;
 };
 
 /**
@@ -142,6 +146,14 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
     tools,
     backend,
     async rebuildIndex() {
+      const current = computeFingerprint(app);
+      const saved = options.indexSnapshot;
+      if (saved && saved.fingerprint === current) {
+        indexState.files = saved.files;
+        indexState.chunks = saved.chunks;
+        indexState.lastBuiltAt = saved.lastBuiltAt;
+        return;
+      }
       await rebuildIndexes(app, settings, keywordIndex, vectorIndex, indexState);
       new Notice(`KnoMate 索引已重建：${indexState.files} 个文件，${indexState.chunks} 个片段`);
     },
@@ -152,6 +164,10 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
     close() {
       client.close();
       backend.stop();
+    },
+    getIndexSnapshot(): IndexSnapshot {
+      const fingerprint = computeFingerprint(app);
+      return { fingerprint, files: indexState.files, chunks: indexState.chunks, lastBuiltAt: indexState.lastBuiltAt ?? new Date().toISOString() };
     }
   };
 }
@@ -241,6 +257,20 @@ function getMarkdownFile(app: App, path: string): TFile {
     throw new Error(`不是 Markdown 文件: ${path}`);
   }
   return file;
+}
+
+function computeFingerprint(app: App): string {
+  const files = app.vault.getMarkdownFiles();
+  const parts = files.map((f) => `${f.path}:${f.stat.mtime}`);
+  return String(hashString(parts.sort().join("|")));
+}
+
+function hashString(value: string): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+  }
+  return hash;
 }
 
 async function ensureParentFolders(app: App, path: string): Promise<void> {

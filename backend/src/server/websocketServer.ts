@@ -180,6 +180,11 @@ async function handleClientMessage(
       onMessage(content) {
         socket.send(JSON.stringify({ event: "message", taskId, content }));
       },
+      onToolCall(tool) {
+        // 工具调用时更新状态，让用户看到 Agent 正在执行什么操作
+        const status = tool === "web_search" ? "web_searching" : "searching_notes";
+        socket.send(JSON.stringify({ event: "task_status", taskId, status }));
+      },
       onWritePreview(preview: WritePreviewPayload) {
         socket.send(JSON.stringify({ event: "write_preview", taskId, preview }));
       }

@@ -12,6 +12,7 @@ export type AgentLoopEvents = {
   onStatus(status: TaskStatus): void;
   onMessage(content: string): void;
   onDelta?(content: string): void;
+  onToolCall?(tool: string): void;
   onWritePreview?(preview: WritePreviewPayload): void;
 };
 
@@ -42,6 +43,9 @@ export class AgentLoop {
     }
     if (this.events.onDelta) {
       request.onDelta = this.events.onDelta;
+    }
+    if (this.events.onToolCall) {
+      request.onToolCall = this.events.onToolCall;
     }
     const result = await this.runner.run(request);
 

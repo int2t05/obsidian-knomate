@@ -7,11 +7,11 @@
 ```mermaid
 flowchart TD
     A[KnoMate MVP 已具备真实闭环] --> B[后端进程已可自动拉起]
-    A --> C[增量索引 Vault 事件已监听]
+    A --> C[索引快照已持久化]
     A --> D[语义向量运行时已接入]
     A --> E[Provider 流式输出已实现]
-    A --> F[会话历史已持久化]
-    A --> G[索引快照持久化仍有待完善]
+    A --> F[工具调用进度已反馈]
+    A --> G[会话历史已持久化]
     A --> H[Obsidian 环境端到端验收仍需人工执行]
 ```
 
@@ -22,12 +22,13 @@ flowchart TD
 - [x] 健康检查（HTTP `fetch` 探测后端端口）已接入启动判断。
 - [ ] 后续可补齐：日志路径写入文件、重复进程保护、崩溃自动重启。
 
-### 索引持久化与增量更新
+### 索引快照持久化
 
-- [x] 插件 `onload` 自动运行全量索引重建（`rebuildIndex`）。
-- [x] Vault `create`、`modify`、`delete`、`rename` 事件已注册，5 秒防抖后自动重建索引。
-- [x] 语义向量索引（`VectorIndex` + `OllamaEmbeddingProvider`）已与关键词索引同步重建。
-- [ ] 索引快照持久化（避免每次启动全量重建索引）。
+- [x] `computeFingerprint` 根据全部 md 文件路径 + mtime 计算哈希。
+- [x] 重建索引后通过 `getIndexSnapshot()` 返回快照。
+- [x] `onunload` 和 `saveSettings` 时保存快照到 plugin data（`knomate-index-snapshot`）。
+- [x] 下次启动时比对指纹，一致则跳过全量重建。
+- [x] Vault 文件事件（create/modify/delete/rename）5 秒防抖触发重建并更新快照。
 
 ### 语义向量运行时接入
 
@@ -38,10 +39,10 @@ flowchart TD
 
 ### 流式输出
 
-- [x] `ProviderRequest.onDelta` 回调已加入 Provider 接口。
+- [x] `ProviderRequest.onDelta` 回调已加入 Provider 接口，支持流式文本推送。
 - [x] `OllamaProvider` 和 `OpenAICompatibleProvider` 均支持 `stream: true` 流式响应读取。
 - [x] 流式路径：Provider → AgentRunner → AgentLoop → WebSocket `delta` 事件 → 插件 UI。
-- [ ] 当前工具调用场景（`tool_calls` 响应）不流式输出，仅最终文本流式。
+- [x] 工具调用时通过 `onToolCall` 回调发送 `task_status`（`searching_notes` / `web_searching`），用户可看到 Agent 当前操作。
 
 ### 会话恢复
 
@@ -66,12 +67,10 @@ mindmap
       崩溃自动重启
       重复进程保护
     知识索引
-      索引快照持久化
       增量单文件更新
       ANN 大规模检索
       向量构建并发控制
     Agent 能力
-      工具调用流式
       多工具规划
       来源质量评分
       结构化研究报告
@@ -86,11 +85,12 @@ mindmap
 | 优先级 | 事项 | 状态 |
 |---|---|---|
 | ~~P0~~ | ~~后端自动进程生命周期~~ | ✅ 已完成 |
-| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 基础已完成 |
+| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 已完成 |
 | ~~P1~~ | ~~真实 embedding 运行时接入~~ | ✅ 已完成 |
 | ~~P1~~ | ~~Provider 流式输出~~ | ✅ 已完成 |
 | ~~P1~~ | ~~会话历史持久化~~ | ✅ 已完成 |
-| P1 | 索引快照持久化（避免每次全量重建） | 🔲 待实现 |
+| ~~P1~~ | ~~索引快照持久化~~ | ✅ 已完成 |
+| ~~P1~~ | ~~工具调用进度反馈~~ | ✅ 已完成 |
 | P2 | 写回预览体验增强 | 🔲 待实现 |
 | P2 | Obsidian 端到端验收自动化 | 🔲 待实现 |
 

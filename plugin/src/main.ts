@@ -4,7 +4,7 @@
  */
 
 import { Plugin, TFile } from "obsidian";
-import { createKnoMateRuntime, type KnoMateRuntime, type KnoMateRuntimeOptions } from "./KnoMateRuntime";
+import { createKnoMateRuntime, type KnoMateRuntime, type KnoMateRuntimeOptions, type IndexSnapshot } from "./KnoMateRuntime";
 import { registerKnoMatePluginFeatures, type RegisterablePlugin } from "./pluginRegistration";
 import { createDefaultKnoMateSettings, mergeKnoMateSettings, type KnoMateSettings } from "./settings/KnoMateSettings";
 import { KnoMateSettingTab } from "./settings/KnoMateSettingTab";
@@ -45,9 +45,10 @@ export default class KnoMatePlugin extends Plugin {
   }
 
   /**
-   * 卸载插件时释放运行期资源。
+   * 卸载插件时释放运行期资源并保存索引快照。
    */
-  onunload(): void {
+  async onunload(): Promise<void> {
+    await this.saveIndexSnapshot();
     this.runtime?.close();
     this.runtime = undefined;
   }
@@ -56,7 +57,7 @@ export default class KnoMatePlugin extends Plugin {
    * 保存设置并按最新后端配置重建运行期连接。
    */
   async saveSettings(): Promise<void> {
-    // 保存前保留会话数据
+    await this.saveIndexSnapshot();
     const current = (await this.loadData()) as Record<string, unknown> ?? {};
     const sessions = current["knomate-sessions"];
     await this.saveData({ ...this.settings, ...(sessions ? { "knomate-sessions": sessions } : {}) });
@@ -64,8 +65,18 @@ export default class KnoMatePlugin extends Plugin {
     this.runtime = createKnoMateRuntime(this.makeRuntimeOptions(current));
   }
 
+  private async saveIndexSnapshot(): Promise<void> {
+    if (!this.runtime) {
+      return;
+    }
+    const snapshot = this.runtime.getIndexSnapshot();
+    const data = (await this.loadData()) as Record<string, unknown> ?? {};
+    await this.saveData({ ...data, "knomate-index-snapshot": snapshot });
+  }
+
   private makeRuntimeOptions(savedData: Record<string, unknown> = {}): KnoMateRuntimeOptions {
     const sessions = savedData["knomate-sessions"];
+    const snapshot = savedData["knomate-index-snapshot"];
     const opts: KnoMateRuntimeOptions = {
       app: this.app,
       settings: this.settings,
@@ -79,6 +90,9 @@ export default class KnoMatePlugin extends Plugin {
       if (Array.isArray(msgs)) {
         opts.initialMessages = msgs as Array<{ role: string; content: string }>;
       }
+    }
+    if (typeof snapshot === "object" && snapshot !== null && "fingerprint" in snapshot) {
+      opts.indexSnapshot = snapshot as IndexSnapshot;
     }
     return opts;
   }
