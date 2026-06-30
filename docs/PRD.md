@@ -68,15 +68,20 @@ flowchart LR
 
 已纳入 MVP：
 
-- Obsidian 侧边栏聊天入口。
-- 插件设置页：后端地址、模型、联网搜索、索引、写回目录。
-- 插件到后端的 WebSocket 通信。
-- 后端 AgentLoop、AgentRunner、Provider、ToolRegistry。
-- 本地关键词索引与搜索。
+- Obsidian 侧边栏聊天入口，MarkdownRenderer 渲染助手消息。
+- 插件设置页：后端地址、模型、联网搜索、索引、写回目录（API key 密码输入）。
+- 插件到后端的 WebSocket 通信，错误与任务状态事件。
+- 后端 AgentLoop、AgentRunner、Provider、ToolRegistry、SessionStore。
+- 本地关键词倒排索引（停用词过滤 + IDF 加权）。
+- 本地语义向量索引（OllamaEmbeddingProvider + VectorIndex）。
+- 关键词与向量并行检索合并（searchCombinedIndex）。
 - 插件工具：`read_current_note`、`search_notes`、`get_note_by_path`、`propose_note_write`。
 - 后端工具：`web_search`，默认禁用，仅显式配置后可用。
-- 写回预览、接受、拒绝、Vault API 写入。
-- 结构化错误与任务状态。
+- 写回预览、LCS diff、接受/拒绝、Vault API 写入。
+- Provider 流式输出（Ollama + OpenAI-compatible），通过 delta 事件推送。
+- 后端自动进程拉起（BackendProcessManager + child_process.spawn）。
+- Vault 文件事件监听 + 防抖增量重建索引。
+- 结构化错误码（20 种）。
 
 不纳入 MVP：
 

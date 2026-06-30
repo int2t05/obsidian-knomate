@@ -99,7 +99,7 @@ flowchart LR
 
 ### delta
 
-流式文本片段。当前 Provider 默认非流式，事件类型保留。
+流式文本片段。Provider 已支持流式输出，AgentRunner 通过 onDelta 回调逐 chunk 推送。
 
 ```json
 {

@@ -47,10 +47,13 @@ C4Container
 flowchart TB
     subgraph plugin[plugin]
         Main[main.ts\n生命周期注册]
-        Runtime[KnoMateRuntime\n索引/工具/client 组装]
+        Runtime[KnoMateRuntime
+BackendProcessManager\n索引/工具/client 组装]
         View[KnoMateView\n侧边栏 UI]
         Settings[KnoMateSettingTab\n真实设置页]
-        Index[KeywordIndex\nMarkdownParser\nsearchCombinedIndex]
+        Index[KeywordIndex
+VectorIndex
+OllamaEmbeddingProvider\nMarkdownParser\nsearchCombinedIndex]
         Tools[PluginToolExecutor]
         Writer[VaultWriter\n确认后写入]
         Client[KnoMateClient\nWebSocket 客户端]
@@ -62,7 +65,8 @@ flowchart TB
         Runner[AgentRunner]
         Registry[ToolRegistry]
         Bridge[PluginToolBridge]
-        Providers[Ollama/OpenAI-compatible]
+        Providers[Ollama/OpenAI-compatible
+流式 onDelta]
         WebSearch[WebSearchProvider]
     end
 
@@ -171,17 +175,17 @@ flowchart LR
     Chunks --> Keyword[KeywordIndex]
     Query[用户查询] --> Combined[searchCombinedIndex]
     Keyword --> Combined
-    Vector[VectorIndex 接口] -. 后续运行时接入 .-> Combined
+    Vector[VectorIndex] --> Combined
     Combined --> Results[按 path/heading 去重排序]
 ```
 
-当前运行时：
+当前运行时（已全部接入）：
 
 - `KnoMateRuntime.rebuildIndex()` 扫描真实 Markdown 文件。
 - `MarkdownParser` 解析 frontmatter、标题、标签、片段。
 - `KeywordIndex` 建立内存倒排索引，支持中英文 token。
-- `searchCombinedIndex` 支持关键词和向量结果合并；MVP 运行时默认只接关键词结果。
-- `VectorIndex` 和 `OllamaEmbeddingProvider` 已保留接口与单元测试，运行时接入列入后续 TODO。
+- `searchCombinedIndex` 支持关键词和向量结果合并
+- `VectorIndex` + `OllamaEmbeddingProvider` 已在配置 embedding 模型后自动接入运行时；关键词与向量索引同步重建、并行检索。
 
 ## 写回设计
 

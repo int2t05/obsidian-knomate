@@ -94,8 +94,8 @@ flowchart TD
 |---|---|---|---|
 | 解析 | `path`、Markdown 原文 | `title`、`tags`、`headings`、`chunks` | frontmatter 和标题优先 |
 | 建索引 | `MarkdownChunk[]` | 倒排索引 | token 包含路径、标题、标题层级、标签、正文 |
-| 查询 | `query`、`topK` | `KeywordSearchResult[]` | 当前运行时只返回关键词结果 |
-| 合并 | keyword/vector 结果 | `CombinedSearchResult[]` | 支持未来向量接入，当前 vector 分支为空 |
+| 查询 | `query`、`topK` | `KeywordSearchResult[]` | 关键词与向量并行检索后合并去重 |
+| 合并 | keyword/vector 结果 | `CombinedSearchResult[]` | VectorIndex + OllamaEmbeddingProvider 已接入 |
 
 ## 4. 知识补全流程
 
@@ -205,7 +205,7 @@ stateDiagram-v2
 4. 连接状态写入 client state。
 5. 视图订阅 client state 并重绘。
 
-说明：当前插件会连接配置的本地后端；自动拉起打包后端进程已抽象出 `BackendProcessManager`，Obsidian 桌面 child process 集成仍列入后续 TODO。
+说明：当前插件会连接配置的本地后端；已通过 `BackendProcessManager` + `child_process.spawn` 自动拉起后端，健康检查和确定性停止已接入。
 
 ## 8. 设置保存流程
 
