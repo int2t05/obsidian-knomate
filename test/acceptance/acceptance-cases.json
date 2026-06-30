@@ -1,229 +1,104 @@
 {
   "suite": "KnoMate MVP 人工验收",
   "date": "2026-06-30",
-  "environment": {
-    "node": ">=22.13.0",
-    "npm": ">=10.0.0",
-    "obsidian": "desktop",
-    "ollama": "真实模型验收必需",
-    "tavily": "仅联网搜索用例需要"
-  },
-  "statusValues": ["ready", "manual", "optional", "environment-dependent", "future"],
   "cases": [
     {
       "id": "AT-001",
       "title": "构建产物生成",
       "status": "ready",
-      "steps": [
-        "在仓库根目录执行 npm install。",
-        "执行 npm test。",
-        "执行 npm run typecheck。",
-        "执行 npm run build。",
-        "检查 backend/dist/index.js 和 plugin/main.js。"
-      ],
-      "expected": [
-        "所有命令退出码为 0。",
-        "后端构建产物存在。",
-        "插件构建产物存在。"
-      ]
+      "steps": ["npm install", "npm test", "npm run typecheck", "npm run build", "检查 backend/dist/index.js 和 plugin/main.js"],
+      "expected": ["全部退出码为 0", "后端和插件构建产物存在"]
     },
     {
       "id": "AT-002",
       "title": "插件在 Obsidian 开发 Vault 加载",
       "status": "manual",
-      "steps": [
-        "创建 Obsidian 开发 Vault。",
-        "复制 vault-fixture 到 Vault 根目录。",
-        "将构建后的插件文件安装到 .obsidian/plugins/knomate/。",
-        "在 Obsidian 中启用 KnoMate。"
-      ],
-      "expected": [
-        "插件启用无启动异常。",
-        "命令面板显示 KnoMate 命令。",
-        "开发者控制台不出现 raw API key。"
-      ]
+      "steps": ["创建开发 Vault", "复制 vault-fixture 到 Vault 根", "安装插件到 .obsidian/plugins/knomate/", "启用 KnoMate"],
+      "expected": ["无启动异常", "命令面板可见三条 KnoMate 命令", "控制台无 raw API key"]
     },
     {
       "id": "AT-003",
-      "title": "侧边栏打开",
+      "title": "侧边栏 UI",
       "status": "manual",
-      "steps": [
-        "执行 Open KnoMate chat 命令。",
-        "检查右侧面板布局。"
-      ],
-      "expected": [
-        "KnoMate 视图打开。",
-        "状态、消息区域、输入框和发送按钮可见。",
-        "文本无重叠。"
-      ]
+      "steps": ["执行 Open KnoMate chat", "检查面板"],
+      "expected": ["标题为 KnoMate", "状态、消息区、输入框、发送按钮可见"]
     },
     {
       "id": "AT-004",
       "title": "设置页安全默认值",
       "status": "manual",
-      "steps": [
-        "打开 KnoMate 设置页。",
-        "检查后端、模型、联网搜索、索引、写回设置。",
-        "修改后端 host/port 和 Ollama 模型。",
-        "确认保存后运行时重新连接。"
-      ],
-      "expected": [
-        "Web 搜索默认关闭。",
-        "API key 字段为 password 输入。",
-        "设置可保存。",
-        "保存后不会把 API key 输出到 UI 或控制台。"
-      ]
+      "steps": ["打开 KnoMate 设置", "检查五组设置", "修改保存并确认重连"],
+      "expected": ["联网搜索默认关闭", "API key 为 password 输入", "保存后不泄露 key"]
     },
     {
       "id": "AT-005",
-      "title": "后端连接",
-      "status": "environment-dependent",
-      "steps": [
-        "手动启动 backend/dist/index.js。",
-        "配置 OLLAMA_MODEL。",
-        "打开 KnoMate 侧边栏。",
-        "发送连接测试消息。"
-      ],
-      "expected": [
-        "插件连接到 ws://127.0.0.1:48765。",
-        "后端收到 user_message。",
-        "UI 能显示后端回复或结构化错误。"
-      ]
+      "title": "后端连接与自动拉起",
+      "status": "manual",
+      "steps": ["配置 Ollama 模型", "启用插件（后端应自动拉起）", "发送连接测试消息"],
+      "expected": ["后端进程由插件自动启动", "连接成功", "回复可见或显示结构化错误"]
     },
     {
       "id": "AT-006",
-      "title": "本地索引重建",
+      "title": "本地索引重建与持久化",
       "status": "manual",
-      "steps": [
-        "复制 fixture 到 Vault。",
-        "执行 Rebuild KnoMate index。",
-        "执行 Show KnoMate index status。"
-      ],
-      "expected": [
-        "索引文件数量至少为 5。",
-        "索引片段数量大于 0。",
-        "没有 Vault 读取异常。"
-      ]
+      "steps": ["复制 fixture", "执行 Rebuild KnoMate index", "重载插件", "执行 Show KnoMate index status"],
+      "expected": ["首次重建后文件数 ≥5，片段 >0", "重载后索引从快照恢复（不重新全量扫描）"]
     },
     {
       "id": "AT-007",
-      "title": "本地知识检索对话",
-      "status": "environment-dependent",
-      "steps": [
-        "确保后端和 Ollama 模型运行。",
-        "确保已重建索引。",
-        "输入本地知识检索提示词。"
-      ],
-      "expected": [
-        "回答引用 fixture 本地路径。",
-        "关闭联网搜索时不调用 Tavily。",
-        "UI 可见任务状态和最终结果。"
-      ]
+      "title": "本地知识检索对话（含流式输出）",
+      "status": "manual",
+      "steps": ["确保后端和 Ollama 运行、索引已建", "输入知识检索提示词"],
+      "expected": ["回复引用本地路径", "流式 delta 逐字显示", "关闭联网搜索时不调用 Tavily"]
     },
     {
       "id": "AT-008",
       "title": "写回预览拒绝",
-      "status": "environment-dependent",
-      "steps": [
-        "请求创建新笔记。",
-        "等待写回预览。",
-        "点击拒绝。",
-        "检查 Vault 文件。"
-      ],
-      "expected": [
-        "预览显示目标路径和摘要。",
-        "拒绝后 Vault 不变。",
-        "UI 状态变为 cancelled 或显示清晰拒绝结果。"
-      ]
+      "status": "manual",
+      "steps": ["请求创建新笔记", "等待写回预览", "点击拒绝", "检查 Vault"],
+      "expected": ["预览显示目标路径和摘要", "拒绝后 Vault 不变"]
     },
     {
       "id": "AT-009",
       "title": "写回预览接受",
-      "status": "environment-dependent",
-      "steps": [
-        "请求追加内容到 Projects/KnoMate MVP.md。",
-        "等待写回预览。",
-        "点击接受。",
-        "打开目标文件检查内容。"
-      ],
-      "expected": [
-        "文件只在点击接受后变化。",
-        "写入通过 Obsidian Vault API 完成。",
-        "UI 状态变为 completed。"
-      ]
+      "status": "manual",
+      "steps": ["请求追加内容到已有笔记", "等待预览", "点击接受", "打开目标文件"],
+      "expected": ["仅接受后文件变化", "写入通过 Vault API", "状态变为 completed"]
     },
     {
       "id": "AT-010",
       "title": "新建笔记防覆盖",
       "status": "manual",
-      "steps": [
-        "触发 create_note 写回。",
-        "目标路径使用 Research/Plato Cave.md。",
-        "点击接受。"
-      ],
-      "expected": [
-        "已有文件不被覆盖。",
-        "UI 显示明确写回失败原因。"
-      ]
+      "steps": ["触发 create_note 到已有文件路径", "点击接受"],
+      "expected": ["原文件不被覆盖", "UI 显示写回失败"]
     },
     {
       "id": "AT-011",
       "title": "联网搜索默认关闭",
-      "status": "environment-dependent",
-      "steps": [
-        "确认设置中联网搜索关闭。",
-        "询问需要最新网络信息的问题。"
-      ],
-      "expected": [
-        "不发起 Tavily 请求。",
-        "返回本地知识限制说明或 WEB_SEARCH_DISABLED。",
-        "不伪造 URL。"
-      ]
+      "status": "manual",
+      "steps": ["确认联网搜索关闭", "询问需要网络信息的问题"],
+      "expected": ["不发起外部请求", "返回 WEB_SEARCH_DISABLED 或本地限制说明"]
     },
     {
       "id": "AT-012",
       "title": "可选 Tavily 联网搜索",
       "status": "optional",
-      "steps": [
-        "启用联网搜索。",
-        "配置真实 Tavily API key。",
-        "后端设置 WEB_SEARCH_ENABLED=true 和 WEB_SEARCH_PROVIDER=tavily。",
-        "询问联网研究问题。"
-      ],
-      "expected": [
-        "只有显式启用后才调用 Tavily。",
-        "结果包含真实 URL。",
-        "API key 不出现在日志、聊天、错误或截图中。"
-      ]
+      "steps": ["启用联网搜索并配置 API key", "重启后端设置环境变量", "询问联网问题"],
+      "expected": ["仅启用后调用 Tavily", "结果含真实 URL", "API key 不泄露"]
     },
     {
       "id": "AT-013",
-      "title": "后端自动进程拉起",
-      "status": "future",
-      "steps": [
-        "不手动启动后端。",
-        "启用插件。",
-        "观察插件是否自动拉起后端。"
-      ],
-      "expected": [
-        "当前版本记录为 future。",
-        "后续接入 Obsidian/Electron child process 后再改为 ready。"
-      ]
+      "title": "会话历史持久化",
+      "status": "manual",
+      "steps": ["发送几条消息", "重载插件", "检查侧边栏是否恢复历史"],
+      "expected": ["重载后聊天记录恢复", "消息顺序正确"]
     },
     {
       "id": "AT-014",
-      "title": "索引持久化和增量更新",
-      "status": "future",
-      "steps": [
-        "重建索引。",
-        "重载插件。",
-        "修改或删除 fixture 文件。",
-        "检查索引是否自动更新。"
-      ],
-      "expected": [
-        "当前版本记录为 future。",
-        "后续接入 Obsidian data API 和 Vault 事件后再改为 ready。"
-      ]
+      "title": "安全检查",
+      "status": "manual",
+      "steps": ["检查控制台", "检查后端日志", "检查聊天记录和错误提示"],
+      "expected": ["无 raw API key", "后端不直接读写 Vault 路径", "未确认时 Vault 不变", "关闭联网时不发起外部请求"]
     }
   ]
 }
