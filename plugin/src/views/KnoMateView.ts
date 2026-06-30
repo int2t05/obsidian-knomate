@@ -3,20 +3,27 @@
  * 边界说明：视图只展示聊天、状态和写回确认入口，不直接执行 Agent Runtime。
  */
 
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, MarkdownRenderer, WorkspaceLeaf } from "obsidian";
 import { KNOMATE_VIEW_TYPE } from "../pluginRegistration";
 import { createKnoMateViewModel, type KnoMateViewActions } from "./KnoMateViewModel";
+import type KnoMatePlugin from "../main";
 
 /**
  * KnoMate 侧边栏视图，负责把模型状态渲染为 Obsidian DOM。
+ * 参考 obsidian-bmo-chatbot/src/view.ts 的 ItemView + MarkdownRenderer 模式。
  */
 export class KnoMateView extends ItemView {
   private readonly model;
   private unsubscribe: (() => void) | undefined;
+  private plugin: KnoMatePlugin | undefined;
 
   constructor(leaf: WorkspaceLeaf, private readonly actions: KnoMateViewActions = {}) {
     super(leaf);
     this.model = createKnoMateViewModel(actions);
+  }
+
+  setPlugin(plugin: KnoMatePlugin): void {
+    this.plugin = plugin;
   }
 
   getViewType(): string {
@@ -47,28 +54,86 @@ export class KnoMateView extends ItemView {
 
     const header = container.createDiv({ cls: "knomate-header" });
     header.createEl("h2", { text: this.model.title });
-    header.createSpan({ cls: "knomate-status", text: this.model.chat.status });
 
-    this.renderMessages(container.createDiv({ cls: "knomate-messages" }));
+    const status = header.createSpan({ cls: "knomate-status" });
+    status.setText(this.model.chat.status);
+    if (this.model.chat.status !== "idle" && this.model.chat.status !== "completed") {
+      status.addClass("is-active");
+    }
+
+    const clearBtn = header.createEl("button", { text: "Clear", cls: "knomate-clear-btn" });
+    clearBtn.addEventListener("click", () => {
+      this.model.clearChat();
+      this.render();
+    });
+
+    const messages = container.createDiv({ cls: "knomate-messages" });
+    this.renderMessages(messages);
+    this.scrollToBottom(messages);
+
     this.renderWritePreview(container.createDiv({ cls: "knomate-write-preview" }));
     this.renderComposer(container.createDiv({ cls: "knomate-composer" }));
   }
 
-  private renderMessages(messages: HTMLElement): void {
-    if (this.model.chat.messages.length === 0 && !this.model.chat.streamingContent) {
+  private async renderMessages(messages: HTMLElement): Promise<void> {
+    if (this.model.chat.messages.length === 0 && !this.model.chat.streamingContent && this.model.chat.status === "idle") {
       messages.createDiv({ cls: "knomate-empty", text: "Ask KnoMate to search, organize, or write back your notes." });
       return;
     }
 
     for (const message of this.model.chat.messages) {
-      messages.createDiv({ cls: `knomate-message knomate-message-${message.role}`, text: message.content });
+      const wrapper = messages.createDiv({ cls: `knomate-message knomate-message-${message.role}` });
+      if (message.role === "assistant") {
+        await this.renderMarkdown(wrapper, message.content);
+        this.addCopyButton(wrapper, message.content);
+      } else {
+        wrapper.createDiv({ cls: "knomate-message-text", text: message.content });
+      }
     }
+
     if (this.model.chat.streamingContent) {
-      messages.createDiv({ cls: "knomate-message knomate-message-assistant is-streaming", text: this.model.chat.streamingContent });
+      const streamWrapper = messages.createDiv({ cls: "knomate-message knomate-message-assistant is-streaming" });
+      await this.renderMarkdown(streamWrapper, this.model.chat.streamingContent);
+      const loader = messages.createDiv({ cls: "knomate-loading" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
     }
+
+    if (this.model.chat.status === "calling_model" && !this.model.chat.streamingContent) {
+      const loader = messages.createDiv({ cls: "knomate-loading" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
+      loader.createSpan({ cls: "knomate-loading-dot" });
+    }
+
     if (this.model.chat.lastError) {
       messages.createDiv({ cls: "knomate-error", text: this.model.chat.lastError.message });
     }
+  }
+
+  private async renderMarkdown(container: HTMLElement, content: string): Promise<void> {
+    if (!this.plugin) {
+      container.createDiv({ text: content });
+      return;
+    }
+    const contentBlock = container.createDiv({ cls: "knomate-message-content" });
+    await MarkdownRenderer.render(this.plugin.app, content, contentBlock, "", this.plugin);
+  }
+
+  private addCopyButton(container: HTMLElement, content: string): void {
+    const button = container.createEl("button", { cls: "knomate-copy-btn", text: "Copy" });
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(content);
+      button.setText("Copied!");
+      setTimeout(() => button.setText("Copy"), 2000);
+    });
+  }
+
+  private scrollToBottom(container: HTMLElement): void {
+    requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
   }
 
   private renderWritePreview(container: HTMLElement): void {
@@ -104,6 +169,9 @@ export class KnoMateView extends ItemView {
 
     const submit = async () => {
       const content = input.value;
+      if (!content.trim()) {
+        return;
+      }
       input.value = "";
       await this.model.submitMessage(content);
       this.render();

@@ -27,13 +27,9 @@ export type KnoMateViewModel = {
   submitMessage(content: string): Promise<void>;
   acceptWritePreview(taskId: string): Promise<void>;
   rejectWritePreview(taskId: string): Promise<void>;
+  clearChat(): void;
 };
 
-/**
- * 创建侧边栏视图模型。
- * @param actions UI 外部注入的发送行为
- * @returns 初始视图状态
- */
 export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMateViewModel {
   return {
     title: "KnoMate",
@@ -61,6 +57,9 @@ export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMat
     async rejectWritePreview(taskId) {
       await actions.rejectWritePreview?.(taskId);
       this.chat = actions.getChatState?.() ?? this.chat;
+    },
+    clearChat() {
+      this.chat = createChatState();
     }
   };
 }
@@ -83,25 +82,11 @@ function isKnoMateError(error: unknown): error is KnoMateError {
 
 function isKnoMateErrorCode(code: string): code is KnoMateErrorCode {
   return [
-    "INVALID_EVENT",
-    "INVALID_JSON",
-    "INVALID_TOOL_ARGUMENTS",
-    "UNKNOWN_TOOL",
-    "MODEL_CONFIG_MISSING",
-    "MODEL_REQUEST_FAILED",
-    "MODEL_TIMEOUT",
-    "EMBEDDING_REQUEST_FAILED",
-    "WEBSOCKET_DISCONNECTED",
-    "WRITE_REJECTED",
-    "WRITE_PREVIEW_REQUIRED",
-    "WRITE_FAILED",
-    "TOOL_LOOP_LIMIT_EXCEEDED",
-    "WEB_SEARCH_DISABLED",
-    "WEB_SEARCH_REQUEST_FAILED",
-    "PLUGIN_TOOL_TIMEOUT",
-    "INDEX_NOT_READY",
-    "NOTE_NOT_FOUND",
-    "NO_ACTIVE_NOTE",
-    "VAULT_WRITE_FAILED"
+    "INVALID_EVENT", "INVALID_JSON", "INVALID_TOOL_ARGUMENTS", "UNKNOWN_TOOL",
+    "MODEL_CONFIG_MISSING", "MODEL_REQUEST_FAILED", "MODEL_TIMEOUT",
+    "EMBEDDING_REQUEST_FAILED", "WEBSOCKET_DISCONNECTED", "WRITE_REJECTED",
+    "WRITE_PREVIEW_REQUIRED", "WRITE_FAILED", "TOOL_LOOP_LIMIT_EXCEEDED",
+    "WEB_SEARCH_DISABLED", "WEB_SEARCH_REQUEST_FAILED", "PLUGIN_TOOL_TIMEOUT",
+    "INDEX_NOT_READY", "NOTE_NOT_FOUND", "NO_ACTIVE_NOTE", "VAULT_WRITE_FAILED"
   ].includes(code);
 }
