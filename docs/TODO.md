@@ -10,8 +10,9 @@ flowchart TD
     A --> C[增量索引 Vault 事件已监听]
     A --> D[语义向量运行时已接入]
     A --> E[Provider 流式输出已实现]
-    A --> F[会话持久化仍有待完善]
-    A --> G[Obsidian 环境端到端验收仍需人工执行]
+    A --> F[会话历史已持久化]
+    A --> G[索引快照持久化仍有待完善]
+    A --> H[Obsidian 环境端到端验收仍需人工执行]
 ```
 
 ### 后端进程生命周期
@@ -26,7 +27,7 @@ flowchart TD
 - [x] 插件 `onload` 自动运行全量索引重建（`rebuildIndex`）。
 - [x] Vault `create`、`modify`、`delete`、`rename` 事件已注册，5 秒防抖后自动重建索引。
 - [x] 语义向量索引（`VectorIndex` + `OllamaEmbeddingProvider`）已与关键词索引同步重建。
-- [ ] 后续可通过 Obsidian plugin data 保存/恢复索引快照，避免每次启动全量重建。
+- [ ] 索引快照持久化（避免每次启动全量重建索引）。
 
 ### 语义向量运行时接入
 
@@ -44,9 +45,10 @@ flowchart TD
 
 ### 会话恢复
 
-- [ ] 后端 `SessionStore` 已参与 `AgentLoop` 多轮对话，但仅在进程内存中。
-- [ ] 插件侧 `messageHistoryStore` 仍为进程内存实现，重载后丢失历史。
-- [ ] 后续需：插件 data 持久化会话，重连后把历史重新发送给后端恢复上下文。
+- [x] 后端 `SessionStore` 已参与 `AgentLoop` 多轮对话上下文拼接。
+- [x] 插件侧会话已持久化：通过 `createPersistentMessageHistoryStore` 写入 Obsidian plugin data。
+- [x] 插件重启后从 data 恢复上一次聊天记录（`initialMessages`）。
+- [x] 每次 chatState 变化自动保存到 `knomate-sessions` key。
 
 ### 写回体验
 
@@ -73,10 +75,6 @@ mindmap
       多工具规划
       来源质量评分
       结构化研究报告
-    会话体验
-      历史持久化
-      跨重启恢复
-      上下文压缩
     验收质量
       Obsidian 手工验收
       端到端自动化探索
@@ -88,10 +86,10 @@ mindmap
 | 优先级 | 事项 | 状态 |
 |---|---|---|
 | ~~P0~~ | ~~后端自动进程生命周期~~ | ✅ 已完成 |
-| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 基础已完成，快照持久化后续 |
+| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 基础已完成 |
 | ~~P1~~ | ~~真实 embedding 运行时接入~~ | ✅ 已完成 |
 | ~~P1~~ | ~~Provider 流式输出~~ | ✅ 已完成 |
-| P1 | 会话历史持久化 | 🔲 待实现 |
+| ~~P1~~ | ~~会话历史持久化~~ | ✅ 已完成 |
 | P1 | 索引快照持久化（避免每次全量重建） | 🔲 待实现 |
 | P2 | 写回预览体验增强 | 🔲 待实现 |
 | P2 | Obsidian 端到端验收自动化 | 🔲 待实现 |

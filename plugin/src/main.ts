@@ -4,11 +4,12 @@
  */
 
 import { Plugin, TFile } from "obsidian";
-import { createKnoMateRuntime, type KnoMateRuntime } from "./KnoMateRuntime";
+import { createKnoMateRuntime, type KnoMateRuntime, type KnoMateRuntimeOptions } from "./KnoMateRuntime";
 import { registerKnoMatePluginFeatures, type RegisterablePlugin } from "./pluginRegistration";
 import { createDefaultKnoMateSettings, mergeKnoMateSettings, type KnoMateSettings } from "./settings/KnoMateSettings";
 import { KnoMateSettingTab } from "./settings/KnoMateSettingTab";
 import { KnoMateView } from "./views/KnoMateView";
+import { createPersistentMessageHistoryStore } from "./chat/messageHistoryStore";
 
 export default class KnoMatePlugin extends Plugin {
   declare settings: KnoMateSettings;
@@ -18,9 +19,9 @@ export default class KnoMatePlugin extends Plugin {
    * 加载插件并注册 MVP 入口。
    */
   async onload(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<KnoMateSettings> | null;
-    this.settings = mergeKnoMateSettings(createDefaultKnoMateSettings(), saved ?? {});
-    this.runtime = createKnoMateRuntime(this.app, this.settings);
+    const saved = (await this.loadData()) as Record<string, unknown>;
+    this.settings = mergeKnoMateSettings(createDefaultKnoMateSettings(), (saved as Partial<KnoMateSettings>) ?? {});
+    this.runtime = createKnoMateRuntime(this.makeRuntimeOptions(saved));
 
     registerKnoMatePluginFeatures(this as unknown as RegisterablePlugin, {
       createView: () => (leaf: unknown) =>
@@ -55,9 +56,31 @@ export default class KnoMatePlugin extends Plugin {
    * 保存设置并按最新后端配置重建运行期连接。
    */
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    // 保存前保留会话数据
+    const current = (await this.loadData()) as Record<string, unknown> ?? {};
+    const sessions = current["knomate-sessions"];
+    await this.saveData({ ...this.settings, ...(sessions ? { "knomate-sessions": sessions } : {}) });
     this.runtime?.close();
-    this.runtime = createKnoMateRuntime(this.app, this.settings);
+    this.runtime = createKnoMateRuntime(this.makeRuntimeOptions(current));
+  }
+
+  private makeRuntimeOptions(savedData: Record<string, unknown> = {}): KnoMateRuntimeOptions {
+    const sessions = savedData["knomate-sessions"];
+    const opts: KnoMateRuntimeOptions = {
+      app: this.app,
+      settings: this.settings,
+      messageHistory: createPersistentMessageHistoryStore(
+        async () => (await this.loadData()) as Record<string, unknown> ?? {},
+        async (data) => { await this.saveData(data); }
+      )
+    };
+    if (typeof sessions === "object" && sessions !== null) {
+      const msgs = (sessions as Record<string, unknown[]>)["default"];
+      if (Array.isArray(msgs)) {
+        opts.initialMessages = msgs as Array<{ role: string; content: string }>;
+      }
+    }
+    return opts;
   }
 
   private registerVaultListeners(): void {

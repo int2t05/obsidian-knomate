@@ -40,18 +40,25 @@ type KnoMatePluginData = {
   indexState?: IndexState;
 };
 
+export type KnoMateRuntimeOptions = {
+  app: App;
+  settings: KnoMateSettings;
+  messageHistory?: MessageHistoryStorage;
+  initialMessages?: Array<{ role: string; content: string }>;
+};
+
 /**
  * 创建插件运行期。
- * @param app Obsidian App
- * @param settings 当前插件设置
+ * @param options Obsidian App、设置和持久化存储
  * @returns 可供 main.ts 注册命令和视图使用的运行期对象
  */
-export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMateRuntime {
+export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRuntime {
+  const { app, settings } = options;
   const keywordIndex = createKeywordIndex();
   const indexState: IndexState = { files: 0, chunks: 0 };
   const vaultWriter = createVaultWriter(createVaultWriteAdapter(app));
   const vectorIndex = createVectorIndexIfConfigured(settings);
-  const messageHistory = createMemoryMessageHistoryStore();
+  const messageHistory = options.messageHistory ?? createMemoryMessageHistoryStore();
 
   const tools = createPluginToolExecutor({
     getCurrentNotePath() {
@@ -109,13 +116,25 @@ export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMa
     }
   });
 
-  const client = createKnoMateClientController(createChatState(), {
+  // 恢复上次会话的聊天记录
+  const initialChat = createChatState();
+  if (options.initialMessages?.length) {
+    initialChat.messages = options.initialMessages as Array<{ role: "user" | "assistant"; content: string }>;
+  }
+
+  const client = createKnoMateClientController(initialChat, {
     executeTool: (call) => tools.execute(call),
     handleWriteDecision: (input) => vaultWriter.write({
       accepted: input.accepted,
       proposal: previewToProposal(input.preview)
     })
   });
+
+  // 每次聊天状态变化时自动持久化
+  client.subscribe(() => {
+    void messageHistory.write("default", client.state.chat.messages);
+  });
+
   client.connect(createBackendWebSocketUrl(settings.backend));
 
   return {
