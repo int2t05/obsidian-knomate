@@ -3,7 +3,7 @@
  * 边界说明：入口只协调生命周期，Vault 访问和 WebSocket 连接由运行期适配器承载。
  */
 
-import { Plugin } from "obsidian";
+import { Plugin, TFile } from "obsidian";
 import { createKnoMateRuntime, type KnoMateRuntime } from "./KnoMateRuntime";
 import { registerKnoMatePluginFeatures, type RegisterablePlugin } from "./pluginRegistration";
 import { createDefaultKnoMateSettings, mergeKnoMateSettings, type KnoMateSettings } from "./settings/KnoMateSettings";
@@ -37,6 +37,10 @@ export default class KnoMatePlugin extends Plugin {
       rebuildIndex: () => this.runtime?.rebuildIndex(),
       showIndexStatus: () => this.runtime?.showIndexStatus()
     });
+
+    this.runtime.backend.start();
+    void this.runtime.rebuildIndex();
+    this.registerVaultListeners();
   }
 
   /**
@@ -56,6 +60,33 @@ export default class KnoMatePlugin extends Plugin {
     this.runtime = createKnoMateRuntime(this.app, this.settings);
   }
 
+  private registerVaultListeners(): void {
+    const scheduleRebuild = debounce(() => {
+      void this.runtime?.rebuildIndex();
+    }, 5000);
+
+    this.registerEvent(this.app.vault.on("create", (file) => {
+      if (file instanceof TFile && file.extension === "md") {
+        scheduleRebuild();
+      }
+    }));
+    this.registerEvent(this.app.vault.on("modify", (file) => {
+      if (file instanceof TFile && file.extension === "md") {
+        scheduleRebuild();
+      }
+    }));
+    this.registerEvent(this.app.vault.on("delete", (file) => {
+      if (file instanceof TFile && file.extension === "md") {
+        scheduleRebuild();
+      }
+    }));
+    this.registerEvent(this.app.vault.on("rename", (_file, oldPath) => {
+      if (oldPath.endsWith(".md")) {
+        scheduleRebuild();
+      }
+    }));
+  }
+
   private async activateView(): Promise<void> {
     const leaf = this.app.workspace.getRightLeaf(false);
     await leaf?.setViewState({ type: "knomate-view", active: true });
@@ -71,4 +102,14 @@ export default class KnoMatePlugin extends Plugin {
       status: "failed" as const
     };
   }
+}
+
+function debounce(fn: () => void, delayMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return () => {
+    if (timer) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(fn, delayMs);
+  };
 }

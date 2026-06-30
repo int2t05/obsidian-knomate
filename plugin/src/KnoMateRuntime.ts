@@ -1,23 +1,28 @@
 /**
- * 文件功能：组装插件运行期的索引、工具执行器和 WebSocket 客户端。
+ * 文件功能：组装插件运行期的索引、工具执行器、WebSocket 客户端和后端进程管理。
  * 边界说明：所有 Vault 读取通过 Obsidian API 适配器进入，后端不直接接触 Vault。
  */
 
 import { Notice, TFile, TFolder, type App } from "obsidian";
+import { createBackendProcessManager, type BackendProcessManager } from "./backend/BackendProcessManager";
 import { createBackendWebSocketUrl } from "./backend/backendConnection";
 import { createChatState } from "./chat/chatState";
 import { createKeywordIndex, type KeywordIndex } from "./indexing/KeywordIndex";
 import { parseMarkdownNote, type MarkdownChunk } from "./indexing/MarkdownParser";
+import { OllamaEmbeddingProvider } from "./indexing/OllamaEmbeddingProvider";
 import { searchCombinedIndex } from "./indexing/searchIndex";
+import { createVectorIndex, type VectorIndex } from "./indexing/VectorIndex";
 import type { KnoMateSettings } from "./settings/KnoMateSettings";
 import { createPluginToolExecutor, type PluginToolExecutor } from "./tools/pluginTools";
 import { createVaultWriter, type VaultWriteAdapter } from "./writeback/vaultWriter";
 import type { WriteProposal } from "./writeback/writePreview";
 import { createKnoMateClientController, type KnoMateClientController } from "./ws/KnoMateClient";
+import { createMemoryMessageHistoryStore, type MessageHistoryStorage } from "./chat/messageHistoryStore";
 
 export type KnoMateRuntime = {
   readonly client: KnoMateClientController;
   readonly tools: PluginToolExecutor;
+  readonly backend: BackendProcessManager;
   rebuildIndex(): Promise<void>;
   showIndexStatus(): void;
   close(): void;
@@ -27,6 +32,12 @@ type IndexState = {
   files: number;
   chunks: number;
   lastBuiltAt?: string;
+};
+
+type KnoMatePluginData = {
+  settings: KnoMateSettings;
+  sessions?: Record<string, unknown[]>;
+  indexState?: IndexState;
 };
 
 /**
@@ -39,6 +50,9 @@ export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMa
   const keywordIndex = createKeywordIndex();
   const indexState: IndexState = { files: 0, chunks: 0 };
   const vaultWriter = createVaultWriter(createVaultWriteAdapter(app));
+  const vectorIndex = createVectorIndexIfConfigured(settings);
+  const messageHistory = createMemoryMessageHistoryStore();
+
   const tools = createPluginToolExecutor({
     getCurrentNotePath() {
       const file = app.workspace.getActiveFile();
@@ -56,10 +70,45 @@ export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMa
         query,
         topK,
         keywordSearch: (text, limit) => keywordIndex.search(text, limit),
-        vectorSearch: async () => []
+        vectorSearch: async (text, limit) => {
+          if (!vectorIndex) {
+            return [];
+          }
+          return vectorIndex.search(text, limit);
+        }
       });
     }
   });
+
+  const backend = createBackendProcessManager({
+    launch: { backendEntry: "backend/dist/index.js", port: settings.backend.port },
+    async isHealthy() {
+      try {
+        const response = await fetch(`http://${settings.backend.host}:${settings.backend.port}/health`);
+        return response.ok;
+      } catch {
+        return false;
+      }
+    },
+    spawn(command, args, env) {
+      // Obsidian 桌面端运行在 Electron 中，可直接使用 Node child_process
+      const { spawn: nodeSpawn } = require("child_process") as typeof import("child_process");
+      const child = nodeSpawn(command, args, {
+        env: { ...process.env, ...env },
+        stdio: "pipe",
+        detached: false
+      });
+      child.stderr?.on("data", (chunk: Buffer) => {
+        console.error("[knomate-backend]", chunk.toString());
+      });
+      return {
+        stop() {
+          child.kill("SIGTERM");
+        }
+      };
+    }
+  });
+
   const client = createKnoMateClientController(createChatState(), {
     executeTool: (call) => tools.execute(call),
     handleWriteDecision: (input) => vaultWriter.write({
@@ -72,8 +121,9 @@ export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMa
   return {
     client,
     tools,
+    backend,
     async rebuildIndex() {
-      await rebuildIndexes(app, settings, keywordIndex, indexState);
+      await rebuildIndexes(app, settings, keywordIndex, vectorIndex, indexState);
       new Notice(`KnoMate 索引已重建：${indexState.files} 个文件，${indexState.chunks} 个片段`);
     },
     showIndexStatus() {
@@ -82,14 +132,30 @@ export function createKnoMateRuntime(app: App, settings: KnoMateSettings): KnoMa
     },
     close() {
       client.close();
+      backend.stop();
     }
   };
+}
+
+function createVectorIndexIfConfigured(settings: KnoMateSettings): VectorIndex | undefined {
+  const baseUrl = settings.ollama.baseUrl || "http://localhost:11434";
+  const model = settings.ollama.embeddingModel;
+  if (!model) {
+    return undefined;
+  }
+  try {
+    const provider = new OllamaEmbeddingProvider({ baseUrl, model, dimensions: 768 });
+    return createVectorIndex(provider);
+  } catch {
+    return undefined;
+  }
 }
 
 async function rebuildIndexes(
   app: App,
   settings: KnoMateSettings,
   keywordIndex: KeywordIndex,
+  vectorIndex: VectorIndex | undefined,
   state: IndexState
 ): Promise<void> {
   const files = app.vault.getMarkdownFiles();
@@ -100,6 +166,14 @@ async function rebuildIndexes(
     const parsed = parseMarkdownNote(file.path, content);
     const chunks = parsed.chunks.map((chunk) => trimChunk(chunk, settings.indexing.chunkSize));
     keywordIndex.addChunks(chunks);
+    if (vectorIndex) {
+      await Promise.all(chunks.map((chunk) => vectorIndex.addChunk({
+        chunkId: chunk.chunkId,
+        path: chunk.path,
+        title: chunk.title,
+        content: chunk.content
+      })));
+    }
     chunkCount += chunks.length;
   }
 

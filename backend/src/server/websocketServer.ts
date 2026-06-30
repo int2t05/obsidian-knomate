@@ -174,6 +174,9 @@ async function handleClientMessage(
       onStatus(status) {
         socket.send(JSON.stringify({ event: "task_status", taskId, status }));
       },
+      onDelta(content) {
+        socket.send(JSON.stringify({ event: "delta", taskId, content }));
+      },
       onMessage(content) {
         socket.send(JSON.stringify({ event: "message", taskId, content }));
       },

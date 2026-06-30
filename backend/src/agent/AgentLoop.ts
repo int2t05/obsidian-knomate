@@ -11,6 +11,7 @@ import type { ChatMessage } from "../providers/Provider";
 export type AgentLoopEvents = {
   onStatus(status: TaskStatus): void;
   onMessage(content: string): void;
+  onDelta?(content: string): void;
   onWritePreview?(preview: WritePreviewPayload): void;
 };
 
@@ -35,7 +36,14 @@ export class AgentLoop {
     const session = taskId && this.sessionStore ? this.sessionStore.getOrCreate(taskId) : undefined;
     const userMessage: ChatMessage = { role: "user", content };
     const messages: ChatMessage[] = [...(session?.messages ?? []), userMessage];
-    const result = await this.runner.run(taskId === undefined ? { messages } : { taskId, messages });
+    const request: Parameters<AgentRunner["run"]>[0] = { messages };
+    if (taskId !== undefined) {
+      request.taskId = taskId;
+    }
+    if (this.events.onDelta) {
+      request.onDelta = this.events.onDelta;
+    }
+    const result = await this.runner.run(request);
 
     for (const toolResult of result.toolResults) {
       if (toolResult.ok && isWritePreviewResult(toolResult.result)) {

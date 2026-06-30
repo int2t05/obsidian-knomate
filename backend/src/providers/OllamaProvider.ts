@@ -31,6 +31,7 @@ export class OllamaProvider implements AgentProvider {
     timeout.unref?.();
 
     try {
+      const stream = request.onDelta !== undefined;
       const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/api/chat"), {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -38,15 +39,21 @@ export class OllamaProvider implements AgentProvider {
           model: this.config.model,
           messages: request.messages,
           tools: request.tools,
-          stream: false
+          stream
         }),
         signal: controller.signal
       });
 
-      const body = (await response.json()) as OllamaChatResponse;
       if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as OllamaChatResponse;
         throw new Error(extractErrorMessage(body, `Ollama request failed with status ${response.status}`));
       }
+
+      if (stream && request.onDelta) {
+        return this.readStream(response, request.onDelta);
+      }
+
+      const body = (await response.json()) as OllamaChatResponse;
 
       const toolCalls = body.message?.tool_calls ?? [];
       if (toolCalls.length > 0) {
@@ -69,6 +76,40 @@ export class OllamaProvider implements AgentProvider {
       clearTimeout(timeout);
     }
   }
+
+  private async readStream(response: Response, onDelta: (content: string) => void): Promise<ProviderResponse> {
+    if (!response.body) {
+      throw new Error("Ollama stream response has no body");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullContent = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      const text = decoder.decode(value, { stream: true });
+      for (const line of text.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          continue;
+        }
+        try {
+          const chunk = JSON.parse(trimmed) as OllamaStreamChunk;
+          if (chunk.message?.content) {
+            fullContent += chunk.message.content;
+            onDelta(chunk.message.content);
+          }
+        } catch {
+          // 跳过无法解析的流块
+        }
+      }
+    }
+
+    return { type: "final", content: fullContent };
+  }
 }
 
 type OllamaChatResponse = {
@@ -84,6 +125,13 @@ type OllamaChatResponse = {
   };
   usage?: unknown;
   error?: string | { message?: string };
+};
+
+type OllamaStreamChunk = {
+  message?: {
+    content?: string;
+  };
+  done?: boolean;
 };
 
 function joinUrl(baseUrl: string, path: string): string {

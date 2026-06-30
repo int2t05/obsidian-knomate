@@ -14,6 +14,7 @@ export type ChatMessage = {
 export type ProviderRequest = {
   messages: ChatMessage[];
   tools?: unknown[];
+  onDelta?: (content: string) => void;
 };
 
 export type ProviderResponse =

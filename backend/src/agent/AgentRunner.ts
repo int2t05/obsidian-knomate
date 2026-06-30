@@ -11,11 +11,13 @@ export type AgentRunnerOptions = {
   provider: AgentProvider;
   toolRegistry: ToolRegistry;
   maxToolLoops: number;
+  onDelta?: (content: string) => void;
 };
 
 export type AgentRunnerRequest = {
   taskId?: string;
   messages: ChatMessage[];
+  onDelta?: (content: string) => void;
 };
 
 export type AgentRunnerResult =
@@ -45,9 +47,10 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
       const taskId = request.taskId ?? "task";
       const messages = [...request.messages];
       const toolResults: ToolResultEnvelope[] = [];
+      const onDelta = request.onDelta ?? options.onDelta;
 
       for (let loop = 0; loop < options.maxToolLoops; loop += 1) {
-        const response = await callProvider(options, messages, toolResults);
+        const response = await callProvider(options, messages, toolResults, onDelta);
         if (!response.ok) {
           return response;
         }
@@ -96,10 +99,18 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
 async function callProvider(
   options: AgentRunnerOptions,
   messages: ChatMessage[],
-  toolResults: ToolResultEnvelope[]
+  toolResults: ToolResultEnvelope[],
+  onDelta: ((content: string) => void) | undefined
 ) {
   try {
-    return { ok: true as const, value: await options.provider.chat({ messages, tools: options.toolRegistry.listTools() }) };
+    const request: Parameters<AgentProvider["chat"]>[0] = {
+      messages,
+      tools: options.toolRegistry.listTools()
+    };
+    if (onDelta) {
+      request.onDelta = onDelta;
+    }
+    return { ok: true as const, value: await options.provider.chat(request) };
   } catch (error) {
     return {
       ok: false as const,

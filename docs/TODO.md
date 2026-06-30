@@ -6,47 +6,52 @@
 
 ```mermaid
 flowchart TD
-    A[KnoMate MVP 已具备真实闭环] --> B[仍需手动启动后端]
-    A --> C[索引仍以内存关键词为主]
-    A --> D[会话与索引未持久化]
-    A --> E[Provider 暂未流式输出]
-    A --> F[Obsidian 环境端到端验收仍需人工执行]
+    A[KnoMate MVP 已具备真实闭环] --> B[后端进程已可自动拉起]
+    A --> C[增量索引 Vault 事件已监听]
+    A --> D[语义向量运行时已接入]
+    A --> E[Provider 流式输出已实现]
+    A --> F[会话持久化仍有待完善]
+    A --> G[Obsidian 环境端到端验收仍需人工执行]
 ```
 
 ### 后端进程生命周期
 
-- 当前插件会连接配置的本地后端，但不会自动拉起打包后的后端进程。
-- 已有 `BackendProcessManager` 抽象，仍需接入 Obsidian 桌面环境可用的 child process 能力。
-- 后续需补齐健康检查、日志路径、重复进程保护和插件卸载时的确定性停止。
+- [x] 插件可通过 `BackendProcessManager` 自动拉起后端子进程（`child_process.spawn`）。
+- [x] 插件卸载时通过 `runtime.close()` 停止后端进程（`SIGTERM`）。
+- [x] 健康检查（HTTP `fetch` 探测后端端口）已接入启动判断。
+- [ ] 后续可补齐：日志路径写入文件、重复进程保护、崩溃自动重启。
 
 ### 索引持久化与增量更新
 
-- 当前运行时可重建真实 Markdown 关键词索引，但索引仍主要保存在内存中。
-- Vault `create`、`modify`、`delete`、`rename` 事件尚未形成完整增量更新链路。
-- 后续需通过 Obsidian plugin data 保存索引快照，并在快照损坏或缺失时自动重建。
+- [x] 插件 `onload` 自动运行全量索引重建（`rebuildIndex`）。
+- [x] Vault `create`、`modify`、`delete`、`rename` 事件已注册，5 秒防抖后自动重建索引。
+- [x] 语义向量索引（`VectorIndex` + `OllamaEmbeddingProvider`）已与关键词索引同步重建。
+- [ ] 后续可通过 Obsidian plugin data 保存/恢复索引快照，避免每次启动全量重建。
 
 ### 语义向量运行时接入
 
-- `VectorIndex` 与 `OllamaEmbeddingProvider` 已保留接口和测试。
-- 当前 MVP 运行时搜索以关键词结果为主，未默认调用真实 embedding 生成向量索引。
-- 后续需加入向量构建队列、失败重试、容量上限和大 Vault 性能保护。
-
-### 会话恢复
-
-- 当前侧边栏能接收异步后端回复，设置保存后会重建 runtime。
-- 会话历史尚未持久化，重载插件或重连后无法恢复完整上下文。
-- 后续需明确保留多少历史、如何脱敏、是否把历史重新发送给后端。
+- [x] `OllamaEmbeddingProvider` 在配置 `ollama.embeddingModel` 后自动创建。
+- [x] `VectorIndex` 已接入 `searchCombinedIndex`，与关键词结果并行搜索后合并。
+- [x] 索引重建时关键词与向量索引同步填充。
+- [ ] 后续可加入：向量构建并发上限控制、大 Vault 分片、ANN 索引替换全量扫描。
 
 ### 流式输出
 
-- WebSocket 协议已定义 `delta` 事件。
-- Ollama 与 OpenAI-compatible Provider 当前仍以完整消息返回为主。
-- 后续需实现 Provider 流式读取，并保持最终 `message` 事件作为完成态。
+- [x] `ProviderRequest.onDelta` 回调已加入 Provider 接口。
+- [x] `OllamaProvider` 和 `OpenAICompatibleProvider` 均支持 `stream: true` 流式响应读取。
+- [x] 流式路径：Provider → AgentRunner → AgentLoop → WebSocket `delta` 事件 → 插件 UI。
+- [ ] 当前工具调用场景（`tool_calls` 响应）不流式输出，仅最终文本流式。
+
+### 会话恢复
+
+- [ ] 后端 `SessionStore` 已参与 `AgentLoop` 多轮对话，但仅在进程内存中。
+- [ ] 插件侧 `messageHistoryStore` 仍为进程内存实现，重载后丢失历史。
+- [ ] 后续需：插件 data 持久化会话，重连后把历史重新发送给后端恢复上下文。
 
 ### 写回体验
 
-- 当前已具备写回预览、接受、拒绝和 Vault API 写入。
-- 后续可优化 diff 展示、来源摘要、目标路径确认、失败重试和长内容折叠。
+- [x] 写回预览、接受/拒绝、LCS diff、Vault API 写入已完整可用。
+- [ ] 后续可优化 diff 高亮展示、来源摘要卡片、失败重试和长内容折叠。
 - 不应加入未确认自动写回、批量改写或删除笔记能力。
 
 ## 后续方向
@@ -55,38 +60,41 @@ flowchart TD
 mindmap
   root((后续路线))
     可靠运行
-      自动启动后端
-      健康检查
-      日志脱敏
-      重连恢复
+      日志持久化
+      崩溃自动重启
+      重复进程保护
     知识索引
-      持久化快照
-      增量更新
-      语义向量
-      大 Vault 性能保护
+      索引快照持久化
+      增量单文件更新
+      ANN 大规模检索
+      向量构建并发控制
     Agent 能力
-      流式输出
+      工具调用流式
       多工具规划
       来源质量评分
       结构化研究报告
+    会话体验
+      历史持久化
+      跨重启恢复
+      上下文压缩
     验收质量
       Obsidian 手工验收
       端到端自动化探索
       安全回归清单
-      发布前检查
 ```
 
 ## 优先级
 
-| 优先级 | 事项 | 目标 |
+| 优先级 | 事项 | 状态 |
 |---|---|---|
-| P0 | 后端自动进程生命周期 | 用户启用插件后无需手动启动后端 |
-| P0 | 索引持久化与增量更新 | 重载插件后索引可恢复，文件变化后结果及时更新 |
-| P1 | 会话历史持久化 | 重连和重载后保留当前任务上下文 |
-| P1 | 真实 embedding 运行时接入 | 本地语义检索可用，且不牺牲大 Vault 稳定性 |
-| P1 | Provider 流式输出 | 长回答可逐步显示，降低等待感 |
-| P2 | 写回预览体验增强 | 用户更容易判断目标、内容、来源和风险 |
-| P2 | Obsidian 端到端验收自动化 | 降低人工回归成本 |
+| ~~P0~~ | ~~后端自动进程生命周期~~ | ✅ 已完成 |
+| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 基础已完成，快照持久化后续 |
+| ~~P1~~ | ~~真实 embedding 运行时接入~~ | ✅ 已完成 |
+| ~~P1~~ | ~~Provider 流式输出~~ | ✅ 已完成 |
+| P1 | 会话历史持久化 | 🔲 待实现 |
+| P1 | 索引快照持久化（避免每次全量重建） | 🔲 待实现 |
+| P2 | 写回预览体验增强 | 🔲 待实现 |
+| P2 | Obsidian 端到端验收自动化 | 🔲 待实现 |
 
 ## 当前不做
 

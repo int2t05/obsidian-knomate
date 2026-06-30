@@ -7,6 +7,6 @@ await esbuild.build({
   target: "es2023",
   platform: "browser",
   outfile: "main.js",
-  external: ["obsidian", "electron", "@codemirror/*", "@lezer/*"],
+  external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", "child_process"],
   sourcemap: true
 });

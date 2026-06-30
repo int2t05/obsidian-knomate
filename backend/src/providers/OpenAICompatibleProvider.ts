@@ -32,6 +32,7 @@ export class OpenAICompatibleProvider implements AgentProvider {
     timeout.unref?.();
 
     try {
+      const stream = request.onDelta !== undefined;
       const response = await (this.config.fetch ?? fetch)(joinUrl(this.config.baseUrl, "/chat/completions"), {
         method: "POST",
         headers: {
@@ -41,16 +42,22 @@ export class OpenAICompatibleProvider implements AgentProvider {
         body: JSON.stringify({
           model: this.config.model,
           messages: request.messages,
-          tools: request.tools
+          tools: request.tools,
+          stream
         }),
         signal: controller.signal
       });
 
-      const body = (await response.json()) as OpenAIChatResponse;
       if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as OpenAIChatResponse;
         throw new Error(maskSecret(extractErrorMessage(body, `OpenAI-compatible request failed with status ${response.status}`), this.config.apiKey));
       }
 
+      if (stream && request.onDelta) {
+        return this.readStream(response, request.onDelta);
+      }
+
+      const body = (await response.json()) as OpenAIChatResponse;
       const message = body.choices?.[0]?.message;
       const toolCalls = message?.tool_calls ?? [];
       if (toolCalls.length > 0) {
@@ -72,6 +79,45 @@ export class OpenAICompatibleProvider implements AgentProvider {
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  private async readStream(response: Response, onDelta: (content: string) => void): Promise<ProviderResponse> {
+    if (!response.body) {
+      throw new Error("OpenAI stream response has no body");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullContent = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      const text = decoder.decode(value, { stream: true });
+      for (const line of text.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data: ")) {
+          continue;
+        }
+        const data = trimmed.slice(6);
+        if (data === "[DONE]") {
+          continue;
+        }
+        try {
+          const chunk = JSON.parse(data) as OpenAIChatResponse;
+          const delta = chunk.choices?.[0]?.message?.content;
+          if (delta) {
+            fullContent += delta;
+            onDelta(delta);
+          }
+        } catch {
+          // 跳过无法解析的流块
+        }
+      }
+    }
+
+    return { type: "final", content: fullContent };
   }
 }
 
