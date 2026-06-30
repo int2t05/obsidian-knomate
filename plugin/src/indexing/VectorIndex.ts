@@ -52,11 +52,22 @@ export function createVectorIndex(provider: EmbeddingProvider): VectorIndex {
   };
 }
 
+/**
+ * 计算余弦相似度：dot(a, b) / (||a|| * ||b||)。
+ * 返回 [-1, 1] 之间的值，零向量返回 0。
+ */
 function cosineSimilarity(a: number[], b: number[]): number {
   const length = Math.min(a.length, b.length);
-  let sum = 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
   for (let index = 0; index < length; index += 1) {
-    sum += (a[index] ?? 0) * (b[index] ?? 0);
+    const va = a[index] ?? 0;
+    const vb = b[index] ?? 0;
+    dot += va * vb;
+    normA += va * va;
+    normB += vb * vb;
   }
-  return sum;
+  const denominator = Math.sqrt(normA) * Math.sqrt(normB);
+  return denominator === 0 ? 0 : dot / denominator;
 }
