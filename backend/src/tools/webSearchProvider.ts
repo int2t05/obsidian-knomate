@@ -3,7 +3,7 @@
  * 边界说明：联网搜索默认关闭；关闭时不得发起外部请求，启用时只通过显式配置的 Tavily API 调用。
  */
 
-import { createKnoMateError, type KnoMateError } from "@knomate/shared";
+import { createKnoMateError, maskSecret, type KnoMateError } from "@knomate/shared";
 
 export type WebSearchResult = {
   title: string;
@@ -115,6 +115,3 @@ type TavilySearchResponse = {
   error?: string;
 };
 
-function maskSecret(message: string, secret: string): string {
-  return secret ? message.split(secret).join("[redacted]") : message;
-}

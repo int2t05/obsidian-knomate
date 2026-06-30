@@ -3,6 +3,14 @@
  * 边界说明：这里只读取运行参数，不接触 Obsidian Vault。
  */
 
+import {
+  DEFAULT_BACKEND_HOST,
+  DEFAULT_BACKEND_PORT,
+  DEFAULT_MODEL_TIMEOUT_MS,
+  DEFAULT_TOOL_TIMEOUT_MS,
+  DEFAULT_MAX_TOOL_LOOPS
+} from "@knomate/shared";
+
 export type BackendConfig = {
   host: string;
   port: number;
@@ -12,9 +20,9 @@ export type BackendConfig = {
 };
 
 export const defaultBackendConfig: BackendConfig = {
-  host: "127.0.0.1",
-  port: Number(process.env.KNOMATE_BACKEND_PORT ?? 48765),
-  modelTimeoutMs: 120_000,
-  toolTimeoutMs: 30_000,
-  maxToolLoops: 8
+  host: DEFAULT_BACKEND_HOST,
+  port: Number(process.env.KNOMATE_BACKEND_PORT ?? DEFAULT_BACKEND_PORT),
+  modelTimeoutMs: DEFAULT_MODEL_TIMEOUT_MS,
+  toolTimeoutMs: DEFAULT_TOOL_TIMEOUT_MS,
+  maxToolLoops: DEFAULT_MAX_TOOL_LOOPS
 };

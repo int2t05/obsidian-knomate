@@ -3,6 +3,7 @@
  * 边界说明：Provider 只负责模型接口适配，不读取 Vault，也不记录完整提示词。
  */
 
+import { extractErrorMessage, isRecord, joinUrl, normalizeArguments } from "@knomate/shared";
 import type { AgentProvider, ProviderRequest, ProviderResponse } from "./Provider";
 
 export type OllamaProviderConfig = {
@@ -133,33 +134,3 @@ type OllamaStreamChunk = {
   };
   done?: boolean;
 };
-
-function joinUrl(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${path}`;
-}
-
-function normalizeArguments(value: unknown): Record<string, unknown> {
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value) as unknown;
-      return isRecord(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  return isRecord(value) ? value : {};
-}
-
-function extractErrorMessage(body: OllamaChatResponse, fallback: string): string {
-  if (typeof body.error === "string") {
-    return body.error;
-  }
-  if (body.error?.message) {
-    return body.error.message;
-  }
-  return fallback;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}

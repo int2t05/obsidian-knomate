@@ -3,6 +3,7 @@
  * 边界说明：API key 只用于请求头，错误信息必须脱敏后再向外抛出。
  */
 
+import { extractErrorMessage, isRecord, joinUrl, maskSecret, normalizeArguments } from "@knomate/shared";
 import type { AgentProvider, ProviderRequest, ProviderResponse } from "./Provider";
 
 export type OpenAICompatibleProviderConfig = {
@@ -138,36 +139,3 @@ type OpenAIChatResponse = {
   error?: { message?: string } | string;
 };
 
-function joinUrl(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${path}`;
-}
-
-function normalizeArguments(value: unknown): Record<string, unknown> {
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value) as unknown;
-      return isRecord(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  return isRecord(value) ? value : {};
-}
-
-function extractErrorMessage(body: OpenAIChatResponse, fallback: string): string {
-  if (typeof body.error === "string") {
-    return body.error;
-  }
-  if (body.error?.message) {
-    return body.error.message;
-  }
-  return fallback;
-}
-
-function maskSecret(message: string, secret: string): string {
-  return secret ? message.split(secret).join("[redacted]") : message;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}

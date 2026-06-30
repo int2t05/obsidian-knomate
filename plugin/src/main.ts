@@ -31,6 +31,7 @@ export default class KnoMatePlugin extends Plugin {
           getPendingWritePreview: () => this.runtime?.client.state.pendingWritePreview,
           acceptWritePreview: (taskId) => this.runtime?.client.acceptWritePreview(taskId),
           rejectWritePreview: (taskId) => this.runtime?.client.rejectWritePreview(taskId),
+          clearChat: () => this.runtime?.client.clearChat(),
           subscribe: (listener) => this.runtime?.client.subscribe(listener) ?? (() => undefined)
         }),
       createSettingTab: () => new KnoMateSettingTab(this.app, this),

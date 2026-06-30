@@ -126,18 +126,21 @@ npm run build
 | `plugin/src/settings/` | 插件设置模型和设置页，包含 Ollama、OpenAI-compatible、联网搜索、索引、写回目录等配置 |
 | `plugin/src/ws/KnoMateClient.ts` | 插件到后端的 WebSocket 客户端、事件分发、工具结果和写回决策发送 |
 | `plugin/src/backend/BackendProcessManager.ts` | 插件内后端子进程启动、端口检查、停止和日志路径管理 |
-| `plugin/src/indexing/` | Markdown 解析、关键词索引、EmbeddingProvider、OllamaEmbeddingProvider、VectorIndex、IndexStore |
+| `plugin/src/indexing/` | Markdown 解析、关键词索引、EmbeddingProvider、OllamaEmbeddingProvider、VectorIndex、IndexOrchestrator |
 | `plugin/src/tools/pluginTools.ts` | 插件端工具执行层：`read_current_note`、`search_notes`、`get_note_by_path`、`propose_note_write` |
-| `plugin/src/writeback/` | 写回预览、diff 预览、Vault API 写入模块 |
+| `plugin/src/writeback/` | 写回预览、diff 预览、Vault API 写入模块（含 VaultService） |
 | `plugin/test/` | 插件测试目录，使用真实 fixture 或可复现本地数据，禁止 mock 测试 |
 | `backend/` | 计划中的 Node.js 本地 Agent 后端 workspace，负责 WebSocket 服务、Agent Runtime、Provider、ToolRegistry、联网搜索 |
 | `backend/src/index.ts` | 后端启动入口 |
-| `backend/src/server/websocketServer.ts` | 本地 WebSocket 服务，处理 ready、heartbeat、user_message、tool_result、write_decision 等事件 |
+| `backend/src/server/websocketServer.ts` | 本地 WebSocket 服务入口，连接管理和消息路由 |
+| `backend/src/server/messageHandlers.ts` | WebSocket 事件独立 handler：心跳、工具结果、写回决策、取消任务、用户消息 |
 | `backend/src/agent/` | AgentLoop、AgentRunner、SessionStore |
 | `backend/src/providers/` | Provider 接口、OllamaProvider、OpenAICompatibleProvider |
 | `backend/src/tools/` | ToolRegistry、pluginToolBridge、webSearchProvider |
 | `backend/test/` | 后端测试目录，覆盖 WebSocket、AgentRunner、ToolRegistry、WebSearchProvider |
-| `shared/` | 计划中的共享协议 workspace，负责插件和后端共用类型、事件、工具 schema、错误码 |
+| `shared/` | 计划中的共享协议 workspace，负责插件和后端共用类型、事件、工具 schema、错误码、常量、工具函数 |
+| `shared/src/constants.ts` | 跨包共享常量：端口、超时、URL、维度等默认值 |
+| `shared/src/utils.ts` | 跨包通用工具：isRecord、joinUrl、normalizeArguments、extractErrorMessage |
 | `shared/src/protocol/` | WebSocket 事件、任务状态、工具调用、错误协议 |
 | `shared/src/schemas/` | 工具 JSON Schema 和 Ajv 校验器 |
 | `shared/test/` | shared 协议和 schema 测试目录 |

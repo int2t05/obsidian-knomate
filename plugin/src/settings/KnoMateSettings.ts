@@ -3,16 +3,28 @@
  * 边界说明：API key 只能存储在设置中，日志输出必须脱敏。
  */
 
+import {
+  DEFAULT_BACKEND_HOST,
+  DEFAULT_BACKEND_PORT,
+  DEFAULT_BACKEND_LOG_PATH,
+  DEFAULT_OLLAMA_BASE_URL,
+  DEFAULT_TOP_K,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_WRITE_BACK_DIRECTORY
+} from "@knomate/shared";
+
 export type KnoMateSettings = {
   backend: {
     host: string;
     port: number;
     logPath: string;
+    entryPath?: string;
   };
   ollama: {
     baseUrl: string;
     model: string;
     embeddingModel: string;
+    embeddingDimensions?: number;
   };
   openAICompatible: {
     baseUrl: string;
@@ -45,12 +57,12 @@ export type PartialKnoMateSettings = {
 export function createDefaultKnoMateSettings(): KnoMateSettings {
   return {
     backend: {
-      host: "127.0.0.1",
-      port: 48765,
-      logPath: "logs/knomate-backend.log"
+      host: DEFAULT_BACKEND_HOST,
+      port: DEFAULT_BACKEND_PORT,
+      logPath: DEFAULT_BACKEND_LOG_PATH
     },
     ollama: {
-      baseUrl: "http://localhost:11434",
+      baseUrl: DEFAULT_OLLAMA_BASE_URL,
       model: "",
       embeddingModel: ""
     },
@@ -66,11 +78,11 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
     },
     indexing: {
       enabled: true,
-      topK: 8,
-      chunkSize: 1200
+      topK: DEFAULT_TOP_K,
+      chunkSize: DEFAULT_CHUNK_SIZE
     },
     writeBack: {
-      defaultDirectory: "KnoMate/Inbox"
+      defaultDirectory: DEFAULT_WRITE_BACK_DIRECTORY
     }
   };
 }

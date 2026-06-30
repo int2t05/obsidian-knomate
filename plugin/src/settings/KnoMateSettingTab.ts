@@ -1,12 +1,11 @@
 /**
- * 文件功能：渲染 KnoMate 的 Obsidian 设置页并提供可测试的字段分组描述。
+ * 文件功能：渲染 KnoMate 的 Obsidian 设置页。
  * 边界说明：设置页只读写插件配置；API key 使用密码输入，不以普通文本展示。
  */
 
+import { DEFAULT_BACKEND_HOST, DEFAULT_WRITE_BACK_DIRECTORY } from "@knomate/shared";
 import { PluginSettingTab, Setting, type App } from "obsidian";
 import type KnoMatePlugin from "../main";
-
-export { createSettingGroups, type SettingGroup } from "./settingGroups";
 
 /**
  * Obsidian 设置页实现。
@@ -23,7 +22,7 @@ export class KnoMateSettingTab extends PluginSettingTab {
 
     this.addHeading("后端");
     this.addText("主机", "本地后端监听地址。", this.plugin.settings.backend.host, async (value) => {
-      this.plugin.settings.backend.host = value.trim() || "127.0.0.1";
+      this.plugin.settings.backend.host = value.trim() || DEFAULT_BACKEND_HOST;
       await this.plugin.saveSettings();
     });
     this.addNumber("端口", "本地后端 WebSocket 端口。", this.plugin.settings.backend.port, async (value) => {
@@ -87,7 +86,7 @@ export class KnoMateSettingTab extends PluginSettingTab {
 
     this.addHeading("写回");
     this.addText("默认写回目录", "新建笔记的默认目录。", this.plugin.settings.writeBack.defaultDirectory, async (value) => {
-      this.plugin.settings.writeBack.defaultDirectory = value.trim() || "KnoMate/Inbox";
+      this.plugin.settings.writeBack.defaultDirectory = value.trim() || DEFAULT_WRITE_BACK_DIRECTORY;
       await this.plugin.saveSettings();
     });
   }

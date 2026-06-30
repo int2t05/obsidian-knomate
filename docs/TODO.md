@@ -12,8 +12,18 @@ flowchart TD
     A --> E[Provider 流式输出已实现]
     A --> F[工具调用进度已反馈]
     A --> G[会话历史已持久化]
-    A --> H[Obsidian 环境端到端验收仍需人工执行]
+    A --> H[架构已消除硬编码与重复]
+    A --> I[Obsidian 环境端到端验收仍需人工执行]
 ```
+
+### 架构清理
+
+- [x] 移除所有硬编码魔法值：端口、URL、路径、超时、嵌入维度等统一从 `shared/src/constants.ts` 引用。
+- [x] 消除跨包工具函数重复：`isRecord`、`joinUrl`、`normalizeArguments`、`extractErrorMessage` 统一到 `shared/src/utils.ts`。
+- [x] 删除死代码：`IndexStore.ts`（从未被导入）、`settingGroups.ts`（未被 KnoMateSettingTab 使用）。
+- [x] 拆分 `KnoMateRuntime` God Object：提取 `IndexOrchestrator`（索引编排）和 `VaultService`（Vault 文件服务）。
+- [x] 拆分 WebSocket 消息处理器：每种事件类型独立 handler，路由函数由 switch 分发。
+- [x] 统一聊天状态：`KnoMateClient` 为唯一真相源，`KnoMateViewModel` 通过 getter 委托读取。
 
 ### 后端进程生命周期
 
@@ -91,6 +101,7 @@ mindmap
 | ~~P1~~ | ~~会话历史持久化~~ | ✅ 已完成 |
 | ~~P1~~ | ~~索引快照持久化~~ | ✅ 已完成 |
 | ~~P1~~ | ~~工具调用进度反馈~~ | ✅ 已完成 |
+| ~~P1~~ | ~~架构清理（消除硬编码、重复、死代码、God Object）~~ | ✅ 已完成 |
 | P2 | 写回预览体验增强 | 🔲 待实现 |
 | P2 | Obsidian 端到端验收自动化 | 🔲 待实现 |
 

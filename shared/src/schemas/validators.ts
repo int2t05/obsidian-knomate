@@ -6,6 +6,7 @@
 import Ajv, { type ErrorObject } from "ajv";
 import { createKnoMateError, type KnoMateError } from "../protocol/errors";
 import type { ToolName } from "../protocol/tools";
+import { isRecord } from "../utils";
 import { toolArgumentSchemas } from "./toolSchemas";
 
 export type ValidationResult =
@@ -120,14 +121,6 @@ function formatAjvErrors(errors: ErrorObject[] | null | undefined): string {
     return "工具参数无效";
   }
   return errors.map((error) => `${error.instancePath || "/"} ${error.message ?? "无效"}`).join("; ");
-}
-
-/**
- * 判断值是否为普通对象（非 null、非数组）。
- * 跨包通用工具，供其他模块通过 @knomate/shared 复用。
- */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isStructuredError(value: unknown): value is KnoMateError {

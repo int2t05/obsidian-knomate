@@ -5,6 +5,7 @@
 
 import {
   createKnoMateError,
+  isRecord,
   type KnoMateError,
   validateEventEnvelope,
   type PluginEvent,
@@ -12,7 +13,7 @@ import {
   type ToolResultEnvelope,
   type WritePreviewPayload
 } from "@knomate/shared";
-import { type ChatState, reduceChatEvent } from "../chat/chatState";
+import { createChatState, type ChatState, reduceChatEvent } from "../chat/chatState";
 
 export type ConnectionState = "disconnected" | "connecting" | "connected" | "reconnecting";
 
@@ -66,6 +67,7 @@ export type KnoMateClientController = {
   sendWriteDecision(decision: WriteDecisionInput): Promise<void>;
   acceptWritePreview(taskId: string): Promise<void>;
   rejectWritePreview(taskId: string): Promise<void>;
+  clearChat(): void;
   receive(event: Record<string, unknown>): Promise<void>;
 };
 
@@ -128,16 +130,35 @@ export function createKnoMateClientController(initialChat: ChatState, hooks: Kno
       notifyListeners(listeners);
     },
 
+    clearChat() {
+      state.chat = createChatState();
+      state.pendingWritePreview = undefined;
+      notifyListeners(listeners);
+    },
+
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
 
     async sendUserMessage(content, taskId) {
-      const event = taskId === undefined
-        ? { event: "user_message" as const, content }
-        : { event: "user_message" as const, taskId, content };
-      sendPluginEvent(socket, event);
+      // 乐观更新：先写入用户消息到聊天状态，再发送给后端
+      state.chat = reduceChatEvent(state.chat, { event: "user_message", content });
+      notifyListeners(listeners);
+      try {
+        const event = taskId === undefined
+          ? { event: "user_message" as const, content }
+          : { event: "user_message" as const, taskId, content };
+        sendPluginEvent(socket, event);
+      } catch (error) {
+        // 发送失败时回退：记录错误到聊天状态，让用户看到失败反馈
+        state.chat = reduceChatEvent(state.chat, {
+          event: "error",
+          error: createKnoMateError("WEBSOCKET_DISCONNECTED", String(error))
+        });
+        notifyListeners(listeners);
+        throw error;
+      }
     },
 
     async sendToolResult(result) {
@@ -283,6 +304,3 @@ function readSocketMessage(event: unknown) {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}

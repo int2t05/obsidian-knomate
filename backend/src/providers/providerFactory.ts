@@ -3,6 +3,7 @@
  * 边界说明：这里只读取配置并创建 Provider，不记录 API key。
  */
 
+import { DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_OLLAMA_BASE_URL } from "@knomate/shared";
 import { OllamaProvider } from "./OllamaProvider";
 import { OpenAICompatibleProvider } from "./OpenAICompatibleProvider";
 import type { AgentProvider } from "./Provider";
@@ -28,11 +29,11 @@ export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider {
       baseUrl,
       apiKey,
       model,
-      timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? 120_000)
+      timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? DEFAULT_MODEL_TIMEOUT_MS)
     });
   }
 
-  const baseUrl = env.OLLAMA_BASE_URL ?? "http://localhost:11434";
+  const baseUrl = env.OLLAMA_BASE_URL ?? DEFAULT_OLLAMA_BASE_URL;
   const model = env.OLLAMA_MODEL;
   if (!model) {
     throw new Error("MODEL_CONFIG_MISSING: OLLAMA_MODEL is required");
@@ -41,6 +42,6 @@ export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider {
   return new OllamaProvider({
     baseUrl,
     model,
-    timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? 120_000)
+    timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? DEFAULT_MODEL_TIMEOUT_MS)
   });
 }

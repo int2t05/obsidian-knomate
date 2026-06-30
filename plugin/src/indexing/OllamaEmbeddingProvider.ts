@@ -3,7 +3,7 @@
  * 边界说明：该 Provider 只调用用户配置的本机 Ollama 地址，不上传完整 Vault。
  */
 
-import { createKnoMateError } from "@knomate/shared";
+import { createKnoMateError, joinUrl } from "@knomate/shared";
 import type { EmbeddingProvider } from "./EmbeddingProvider";
 
 export type OllamaEmbeddingProviderConfig = {
@@ -57,8 +57,4 @@ async function parseEmbeddingResponse(response: Response): Promise<{ embedding?:
   } catch {
     return { error: `Ollama embedding failed with status ${response.status}` };
   }
-}
-
-function joinUrl(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${path}`;
 }

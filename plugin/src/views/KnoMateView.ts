@@ -36,7 +36,6 @@ export class KnoMateView extends ItemView {
 
   async onOpen(): Promise<void> {
     this.unsubscribe = this.actions.subscribe?.(() => {
-      this.model.chat = this.actions.getChatState?.() ?? this.model.chat;
       this.render();
     });
     this.render();
@@ -192,7 +191,6 @@ export class KnoMateView extends ItemView {
     } else {
       await this.model.rejectWritePreview(taskId);
     }
-    this.model.chat = this.actions.getChatState?.() ?? this.model.chat;
     this.render();
   }
 }

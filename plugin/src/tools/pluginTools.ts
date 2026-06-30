@@ -5,6 +5,7 @@
 
 import {
   createKnoMateError,
+  DEFAULT_TOP_K,
   validateToolArguments,
   type ToolCallEnvelope,
   type ToolResultEnvelope
@@ -72,7 +73,7 @@ export function createPluginToolExecutor(adapter: PluginToolAdapter): PluginTool
 
       if (call.tool === "search_notes") {
         const query = String(call.arguments.query);
-        const topK = typeof call.arguments.topK === "number" ? call.arguments.topK : 8;
+        const topK = typeof call.arguments.topK === "number" ? call.arguments.topK : DEFAULT_TOP_K;
         const matches = await adapter.searchNotes(query, topK);
         return { taskId: call.taskId, callId: call.callId, ok: true, result: { matches } };
       }
