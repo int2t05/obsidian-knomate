@@ -1,15 +1,25 @@
 /**
  * 文件功能：渲染 KnoMate 的 Obsidian 设置页。
  * 边界说明：设置页只读写插件配置；API key 使用密码输入，不以普通文本展示。
+ * 布局按功能分区：后端 → 聊天模型 → 向量模型 → 联网搜索 → 本地索引 → 写回。
+ * 聊天模型和向量模型各自独立选择 Provider（Ollama / OpenAI 兼容）。
  */
 
 import { DEFAULT_BACKEND_HOST, DEFAULT_WRITE_BACK_DIRECTORY } from "@knomate/shared";
 import { PluginSettingTab, Setting, type App } from "obsidian";
 import type KnoMatePlugin from "../main";
+import type { ProviderChoice } from "./KnoMateSettings";
 
-/**
- * Obsidian 设置页实现。
- */
+const LLM_PROVIDER_OPTIONS: Record<ProviderChoice, string> = {
+  ollama: "Ollama（本地）",
+  openai: "OpenAI 兼容（远程/自托管）"
+};
+
+const EMBEDDING_PROVIDER_OPTIONS: Record<ProviderChoice, string> = {
+  ollama: "Ollama（本地）",
+  openai: "OpenAI 兼容（远程/自托管）"
+};
+
 export class KnoMateSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: KnoMatePlugin) {
     super(app, plugin);
@@ -18,107 +28,212 @@ export class KnoMateSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "KnoMate 设置" });
+    containerEl.createEl("h2", { text: "KnoMate" });
 
-    this.addHeading("后端");
-    this.addText("主机", "本地后端监听地址。", this.plugin.settings.backend.host, async (value) => {
-      this.plugin.settings.backend.host = value.trim() || DEFAULT_BACKEND_HOST;
+    // ═══════ 后端 ═══════
+    this.section("后端连接");
+    this.text("地址", "本地后端监听地址", this.plugin.settings.backend.host, async (v) => {
+      this.plugin.settings.backend.host = v.trim() || DEFAULT_BACKEND_HOST;
       await this.plugin.saveSettings();
     });
-    this.addNumber("端口", "本地后端 WebSocket 端口。", this.plugin.settings.backend.port, async (value) => {
-      this.plugin.settings.backend.port = value;
-      await this.plugin.saveSettings();
-    });
-
-    this.addHeading("模型");
-    this.addText("Ollama 地址", "本地 Ollama 服务地址。", this.plugin.settings.ollama.baseUrl, async (value) => {
-      this.plugin.settings.ollama.baseUrl = value.trim();
-      await this.plugin.saveSettings();
-    });
-    this.addText("Ollama 模型", "后端默认聊天模型。", this.plugin.settings.ollama.model, async (value) => {
-      this.plugin.settings.ollama.model = value.trim();
-      await this.plugin.saveSettings();
-    });
-    this.addText("Ollama 向量模型", "语义向量索引使用的本地 embedding 模型。", this.plugin.settings.ollama.embeddingModel, async (value) => {
-      this.plugin.settings.ollama.embeddingModel = value.trim();
-      await this.plugin.saveSettings();
-    });
-    this.addText("OpenAI 兼容地址", "兼容 OpenAI Chat Completions 的 base URL。", this.plugin.settings.openAICompatible.baseUrl, async (value) => {
-      this.plugin.settings.openAICompatible.baseUrl = value.trim();
-      await this.plugin.saveSettings();
-    });
-    this.addPassword("OpenAI 兼容 API key", "仅保存在 Obsidian 插件数据中，不会写入日志。", this.plugin.settings.openAICompatible.apiKey, async (value) => {
-      this.plugin.settings.openAICompatible.apiKey = value;
-      await this.plugin.saveSettings();
-    });
-    this.addText("OpenAI 兼容模型", "云端或自托管兼容接口的聊天模型。", this.plugin.settings.openAICompatible.model, async (value) => {
-      this.plugin.settings.openAICompatible.model = value.trim();
+    this.number("端口", "WebSocket 端口（0 = 自动分配）", this.plugin.settings.backend.port, async (v) => {
+      this.plugin.settings.backend.port = v;
       await this.plugin.saveSettings();
     });
 
-    this.addHeading("联网搜索");
-    this.addToggle("启用联网搜索", "关闭时后端不会调用外部搜索服务。", this.plugin.settings.webSearch.enabled, async (value) => {
-      this.plugin.settings.webSearch.enabled = value;
+    // ═══════ 聊天模型 Provision ═══════
+    this.section("聊天模型");
+    this.addProviderDropdown(
+      "Provider",
+      "选择聊天模型的服务商",
+      this.plugin.settings.llmProvider,
+      LLM_PROVIDER_OPTIONS,
+      async (v) => {
+        this.plugin.settings.llmProvider = v;
+        await this.plugin.saveSettings();
+        this.display(); // 重新渲染以切换表单
+      }
+    );
+    this.renderLLMFields();
+
+    // ═══════ 向量模型 (Embedding) ═══════
+    this.section("向量模型 (Embedding)");
+    this.addProviderDropdown(
+      "Provider",
+      "选择向量模型的服务商",
+      this.plugin.settings.embeddingProvider,
+      EMBEDDING_PROVIDER_OPTIONS,
+      async (v) => {
+        this.plugin.settings.embeddingProvider = v;
+        await this.plugin.saveSettings();
+        this.display(); // 重新渲染以切换表单
+      }
+    );
+    this.renderEmbeddingFields();
+
+    // ═══════ 联网搜索 ═══════
+    this.section("联网搜索");
+    this.toggle("启用", "关闭时后端不调用外部搜索", this.plugin.settings.webSearch.enabled, async (v) => {
+      this.plugin.settings.webSearch.enabled = v;
       await this.plugin.saveSettings();
     });
-    this.addText("搜索 Provider", "当前支持 Tavily。", this.plugin.settings.webSearch.provider, async (value) => {
-      this.plugin.settings.webSearch.provider = value.trim() || "tavily";
+    this.text("Provider", "当前支持 tavily", this.plugin.settings.webSearch.provider, async (v) => {
+      this.plugin.settings.webSearch.provider = v.trim() || "tavily";
       await this.plugin.saveSettings();
     });
-    this.addPassword("搜索 API key", "仅在显式启用联网搜索时使用。", this.plugin.settings.webSearch.apiKey, async (value) => {
-      this.plugin.settings.webSearch.apiKey = value;
+    this.password("API Key", "仅在启用搜索时使用", this.plugin.settings.webSearch.apiKey, async (v) => {
+      this.plugin.settings.webSearch.apiKey = v;
       await this.plugin.saveSettings();
     });
 
-    this.addHeading("索引");
-    this.addToggle("启用索引", "关闭后本地搜索工具不会返回索引结果。", this.plugin.settings.indexing.enabled, async (value) => {
-      this.plugin.settings.indexing.enabled = value;
+    // ═══════ 本地索引 ═══════
+    this.section("本地索引");
+    this.toggle("启用", "关闭后搜索工具不回退索引", this.plugin.settings.indexing.enabled, async (v) => {
+      this.plugin.settings.indexing.enabled = v;
       await this.plugin.saveSettings();
     });
-    this.addNumber("返回条数", "每次本地搜索返回的最大片段数。", this.plugin.settings.indexing.topK, async (value) => {
-      this.plugin.settings.indexing.topK = value;
+    this.number("返回条数", "每次搜索最大片段数", this.plugin.settings.indexing.topK, async (v) => {
+      this.plugin.settings.indexing.topK = v;
       await this.plugin.saveSettings();
     });
-    this.addNumber("片段长度", "构建索引时单个片段的最大字符数。", this.plugin.settings.indexing.chunkSize, async (value) => {
-      this.plugin.settings.indexing.chunkSize = value;
+    this.number("片段长度", "索引片段最大字符数", this.plugin.settings.indexing.chunkSize, async (v) => {
+      this.plugin.settings.indexing.chunkSize = v;
       await this.plugin.saveSettings();
     });
 
-    this.addHeading("写回");
-    this.addText("默认写回目录", "新建笔记的默认目录。", this.plugin.settings.writeBack.defaultDirectory, async (value) => {
-      this.plugin.settings.writeBack.defaultDirectory = value.trim() || DEFAULT_WRITE_BACK_DIRECTORY;
+    // ═══════ 写回 ═══════
+    this.section("写回");
+    this.text("默认目录", "新建笔记的默认存放目录", this.plugin.settings.writeBack.defaultDirectory, async (v) => {
+      this.plugin.settings.writeBack.defaultDirectory = v.trim() || DEFAULT_WRITE_BACK_DIRECTORY;
       await this.plugin.saveSettings();
     });
   }
 
-  private addHeading(title: string): void {
-    new Setting(this.containerEl).setName(title).setHeading();
+  // ─── LLM 表单（根据所选 Provider 动态渲染） ───
+
+  private renderLLMFields(): void {
+    if (this.plugin.settings.llmProvider === "openai") {
+      const o = this.plugin.settings.openAICompatible;
+      this.text("服务地址", "OpenAI 兼容 API 地址，如 https://api.openai.com/v1", o.baseUrl, async (v) => {
+        this.plugin.settings.openAICompatible.baseUrl = v.trim();
+        await this.plugin.saveSettings();
+      });
+      this.password("API Key", "仅保存在 Obsidian 数据中，不会写入日志", o.apiKey, async (v) => {
+        this.plugin.settings.openAICompatible.apiKey = v;
+        await this.plugin.saveSettings();
+      });
+      this.text("模型名称", "如 gpt-4o、deepseek-chat", o.model, async (v) => {
+        this.plugin.settings.openAICompatible.model = v.trim();
+        await this.plugin.saveSettings();
+      });
+    } else {
+      const o = this.plugin.settings.ollama;
+      this.text("服务地址", "Ollama 服务地址", o.baseUrl, async (v) => {
+        this.plugin.settings.ollama.baseUrl = v.trim();
+        await this.plugin.saveSettings();
+      });
+      this.text("模型名称", "如 llama3.2、qwen3", o.model, async (v) => {
+        this.plugin.settings.ollama.model = v.trim();
+        await this.plugin.saveSettings();
+      });
+    }
   }
 
-  private addText(name: string, description: string, value: string, onChange: (value: string) => Promise<void>): void {
+  // ─── Embedding 表单（根据所选 Provider 动态渲染） ───
+
+  private renderEmbeddingFields(): void {
+    if (this.plugin.settings.embeddingProvider === "openai") {
+      const o = this.plugin.settings.openAICompatible;
+      this.text("服务地址", "OpenAI 兼容 API 地址", o.baseUrl, async (v) => {
+        this.plugin.settings.openAICompatible.baseUrl = v.trim();
+        await this.plugin.saveSettings();
+      });
+      if (!this.isLLMOpenAI()) {
+        this.password("API Key", "仅保存在 Obsidian 数据中", o.apiKey, async (v) => {
+          this.plugin.settings.openAICompatible.apiKey = v;
+          await this.plugin.saveSettings();
+        });
+      }
+      this.text("模型名称", "如 text-embedding-3-small", o.embeddingModel, async (v) => {
+        this.plugin.settings.openAICompatible.embeddingModel = v.trim();
+        await this.plugin.saveSettings();
+      });
+      this.number("向量维度", "需与模型输出维度一致", o.embeddingDimensions ?? 1536, async (v) => {
+        this.plugin.settings.openAICompatible.embeddingDimensions = v;
+        await this.plugin.saveSettings();
+      });
+    } else {
+      const o = this.plugin.settings.ollama;
+      this.text("服务地址", "Ollama 服务地址", o.baseUrl, async (v) => {
+        this.plugin.settings.ollama.baseUrl = v.trim();
+        await this.plugin.saveSettings();
+      });
+      this.text("模型名称", "如 nomic-embed-text、bge-m3", o.embeddingModel, async (v) => {
+        this.plugin.settings.ollama.embeddingModel = v.trim();
+        await this.plugin.saveSettings();
+      });
+      this.number("向量维度", "需与模型输出维度一致", o.embeddingDimensions ?? 768, async (v) => {
+        this.plugin.settings.ollama.embeddingDimensions = v;
+        await this.plugin.saveSettings();
+      });
+    }
+  }
+
+  /** 当 LLM 和 Embedding 都选用 OpenAI 时，避免重复显示 API Key */
+  private isLLMOpenAI(): boolean {
+    return this.plugin.settings.llmProvider === "openai";
+  }
+
+  // ─── helper 方法 ───
+
+  private section(title: string): void {
+    this.containerEl.createEl("h3", { text: title });
+  }
+
+  private addProviderDropdown(
+    label: string,
+    desc: string,
+    value: ProviderChoice,
+    options: Record<ProviderChoice, string>,
+    onChange: (v: ProviderChoice) => Promise<void>
+  ): void {
     new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(description)
-      .addText((text) => text.setValue(value).onChange(onChange));
+      .setName(label)
+      .setDesc(desc)
+      .addDropdown((d) =>
+        d
+          .addOptions(options)
+          .setValue(value)
+          .onChange(async (v) => {
+            await onChange(v as ProviderChoice);
+          })
+      );
   }
 
-  private addPassword(name: string, description: string, value: string, onChange: (value: string) => Promise<void>): void {
+  private text(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>): void {
     new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(description)
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setValue(value).onChange(onChange);
+      .setName(label)
+      .setDesc(desc)
+      .addText((t) => t.setValue(value).onChange(onChange));
+  }
+
+  private password(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>): void {
+    new Setting(this.containerEl)
+      .setName(label)
+      .setDesc(desc)
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.setValue(value).onChange(onChange);
       });
   }
 
-  private addNumber(name: string, description: string, value: number, onChange: (value: number) => Promise<void>): void {
+  private number(label: string, desc: string, value: number, onChange: (v: number) => Promise<void>): void {
     new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(description)
-      .addText((text) => {
-        text.inputEl.type = "number";
-        text.setValue(String(value)).onChange(async (next) => {
+      .setName(label)
+      .setDesc(desc)
+      .addText((t) => {
+        t.inputEl.type = "number";
+        t.setValue(String(value)).onChange(async (next) => {
           const parsed = Number(next);
           if (Number.isFinite(parsed) && parsed > 0) {
             await onChange(parsed);
@@ -127,10 +242,10 @@ export class KnoMateSettingTab extends PluginSettingTab {
       });
   }
 
-  private addToggle(name: string, description: string, value: boolean, onChange: (value: boolean) => Promise<void>): void {
+  private toggle(label: string, desc: string, value: boolean, onChange: (v: boolean) => Promise<void>): void {
     new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(description)
-      .addToggle((toggle) => toggle.setValue(value).onChange(onChange));
+      .setName(label)
+      .setDesc(desc)
+      .addToggle((t) => t.setValue(value).onChange(onChange));
   }
 }

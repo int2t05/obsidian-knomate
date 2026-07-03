@@ -1,7 +1,6 @@
 /**
  * 文件功能：定义聊天历史持久化端口与实现。
  * 边界说明：持久化写入 Obsidian 插件 data，不写入普通 Vault 笔记。
- * 参考 obsidian-bmo-chatbot 的 messageHistory JSON 持久化模式。
  */
 
 import type { ChatMessage } from "./chatState";

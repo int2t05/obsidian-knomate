@@ -19,7 +19,7 @@ export default class KnoMatePlugin extends Plugin {
    * 加载插件并注册 MVP 入口。
    */
   async onload(): Promise<void> {
-    const saved = (await this.loadData()) as Record<string, unknown>;
+    const saved = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.settings = mergeKnoMateSettings(createDefaultKnoMateSettings(), (saved as Partial<KnoMateSettings>) ?? {});
     this.runtime = createKnoMateRuntime(this.makeRuntimeOptions(saved));
 

@@ -14,7 +14,7 @@ export { startKnoMateWebSocketServer } from "./server/websocketServer";
 export type { KnoMateWebSocketServer } from "./server/websocketServer";
 
 /**
- * 按默认配置启动后端服务。
+ * 按默认配置启动后端服务。未配置模型时也启动 WS 服务，便于插件显示状态提示。
  * @returns WebSocket 服务句柄
  */
 export function startDefaultBackend() {

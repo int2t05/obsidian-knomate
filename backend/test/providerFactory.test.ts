@@ -24,7 +24,7 @@ describe("providerFactory", () => {
     expect(provider).toBeInstanceOf(OpenAICompatibleProvider);
   });
 
-  test("throws a structured message when selected provider config is missing", () => {
-    expect(() => createProviderFromEnv({ KNOMATE_PROVIDER: "openai-compatible" })).toThrow("MODEL_CONFIG_MISSING");
+  test("returns undefined when selected provider config is missing", () => {
+    expect(createProviderFromEnv({ KNOMATE_PROVIDER: "openai-compatible" })).toBeUndefined();
   });
 });

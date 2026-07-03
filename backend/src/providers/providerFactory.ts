@@ -11,11 +11,11 @@ import type { AgentProvider } from "./Provider";
 export type ProviderEnvironment = Record<string, string | undefined>;
 
 /**
- * 从环境变量创建模型 Provider，默认本地 Ollama 优先。
+ * 从环境变量创建模型 Provider，未配置时返回 undefined。
  * @param env 环境变量
- * @returns 可用于 AgentRunner 的 Provider
+ * @returns 可用于 AgentRunner 的 Provider，未配置时返回 undefined
  */
-export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider {
+export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider | undefined {
   const provider = env.KNOMATE_PROVIDER ?? "ollama";
 
   if (provider === "openai-compatible") {
@@ -23,7 +23,8 @@ export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider {
     const apiKey = env.OPENAI_COMPATIBLE_API_KEY;
     const model = env.OPENAI_COMPATIBLE_MODEL;
     if (!baseUrl || !apiKey || !model) {
-      throw new Error("MODEL_CONFIG_MISSING: OpenAI-compatible base URL, API key and model are required");
+      console.warn("[knomate] OpenAI-compatible 模型未配置，请在设置中填写服务地址、API Key 和模型名称");
+      return undefined;
     }
     return new OpenAICompatibleProvider({
       baseUrl,
@@ -36,7 +37,8 @@ export function createProviderFromEnv(env: ProviderEnvironment): AgentProvider {
   const baseUrl = env.OLLAMA_BASE_URL ?? DEFAULT_OLLAMA_BASE_URL;
   const model = env.OLLAMA_MODEL;
   if (!model) {
-    throw new Error("MODEL_CONFIG_MISSING: OLLAMA_MODEL is required");
+    console.warn("[knomate] Ollama 模型未配置，请在设置中填写模型名称");
+    return undefined;
   }
 
   return new OllamaProvider({

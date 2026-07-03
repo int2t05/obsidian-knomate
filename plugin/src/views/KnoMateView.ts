@@ -9,8 +9,7 @@ import { createKnoMateViewModel, type KnoMateViewActions } from "./KnoMateViewMo
 import type KnoMatePlugin from "../main";
 
 /**
- * KnoMate 侧边栏视图，负责把模型状态渲染为 Obsidian DOM。
- * 参考 obsidian-bmo-chatbot/src/view.ts 的 ItemView + MarkdownRenderer 模式。
+ * KnoMate 侧边栏视图，通过 ItemView + MarkdownRenderer 渲染聊天状态和写回确认入口。
  */
 export class KnoMateView extends ItemView {
   private readonly model;

@@ -10,7 +10,7 @@ import type { PluginToolBridge } from "./tools/pluginToolBridge";
 import type { WebSearchProvider } from "./tools/webSearchProvider";
 
 export type BackendRuntimeOptions = {
-  provider: AgentProvider;
+  provider: AgentProvider | undefined;
   webSearchProvider: WebSearchProvider;
   maxToolLoops: number;
   pluginBridge?: PluginToolBridge;

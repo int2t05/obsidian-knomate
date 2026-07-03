@@ -8,7 +8,7 @@ import type { AgentProvider, ChatMessage } from "../providers/Provider";
 import type { ToolRegistry } from "../tools/ToolRegistry";
 
 export type AgentRunnerOptions = {
-  provider: AgentProvider;
+  provider: AgentProvider | undefined;
   toolRegistry: ToolRegistry;
   maxToolLoops: number;
   onDelta?: (content: string) => void;
@@ -109,6 +109,16 @@ async function callProvider(
   toolResults: ToolResultEnvelope[],
   onDelta: ((content: string) => void) | undefined
 ) {
+  if (!options.provider) {
+    return {
+      ok: false as const,
+      error: createKnoMateError(
+        "MODEL_CONFIG_MISSING",
+        "聊天模型未配置，请在 KnoMate 设置中选择 Provider 并填写模型名称"
+      ),
+      toolResults: []
+    };
+  }
   try {
     const request: Parameters<AgentProvider["chat"]>[0] = {
       messages,

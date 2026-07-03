@@ -13,6 +13,9 @@ import {
   DEFAULT_WRITE_BACK_DIRECTORY
 } from "@knomate/shared";
 
+/** 模型 Provider 选项 */
+export type ProviderChoice = "ollama" | "openai";
+
 export type KnoMateSettings = {
   backend: {
     host: string;
@@ -20,6 +23,10 @@ export type KnoMateSettings = {
     logPath: string;
     entryPath?: string;
   };
+  /** 聊天模型 Provider */
+  llmProvider: ProviderChoice;
+  /** Embedding Provider */
+  embeddingProvider: ProviderChoice;
   ollama: {
     baseUrl: string;
     model: string;
@@ -30,6 +37,8 @@ export type KnoMateSettings = {
     baseUrl: string;
     apiKey: string;
     model: string;
+    embeddingModel: string;
+    embeddingDimensions?: number;
   };
   webSearch: {
     enabled: boolean;
@@ -47,7 +56,9 @@ export type KnoMateSettings = {
 };
 
 export type PartialKnoMateSettings = {
-  [K in keyof KnoMateSettings]?: Partial<KnoMateSettings[K]>;
+  [K in keyof KnoMateSettings]?: K extends "llmProvider" | "embeddingProvider"
+    ? KnoMateSettings[K]
+    : Partial<KnoMateSettings[K]>;
 };
 
 /**
@@ -61,6 +72,8 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
       port: DEFAULT_BACKEND_PORT,
       logPath: DEFAULT_BACKEND_LOG_PATH
     },
+    llmProvider: "ollama",
+    embeddingProvider: "ollama",
     ollama: {
       baseUrl: DEFAULT_OLLAMA_BASE_URL,
       model: "",
@@ -69,7 +82,8 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
     openAICompatible: {
       baseUrl: "",
       apiKey: "",
-      model: ""
+      model: "",
+      embeddingModel: ""
     },
     webSearch: {
       enabled: false,
@@ -95,6 +109,8 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
  */
 export function mergeKnoMateSettings(defaults: KnoMateSettings, incoming: PartialKnoMateSettings): KnoMateSettings {
   return {
+    llmProvider: incoming.llmProvider ?? defaults.llmProvider,
+    embeddingProvider: incoming.embeddingProvider ?? defaults.embeddingProvider,
     backend: { ...defaults.backend, ...incoming.backend },
     ollama: { ...defaults.ollama, ...incoming.ollama },
     openAICompatible: { ...defaults.openAICompatible, ...incoming.openAICompatible },

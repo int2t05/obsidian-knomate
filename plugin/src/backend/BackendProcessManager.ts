@@ -6,6 +6,8 @@
 export type BackendLaunchOptions = {
   backendEntry: string;
   port: number;
+  /** 额外的环境变量（Provider 配置等） */
+  env?: Record<string, string>;
 };
 
 export type BackendLaunchCommand = {
@@ -20,8 +22,9 @@ export type BackendProcessHandle = {
 
 export type BackendProcessManagerOptions = {
   launch: BackendLaunchOptions;
+  cwd?: string;
   isHealthy(): Promise<boolean>;
-  spawn(command: string, args: string[], env: Record<string, string>): BackendProcessHandle;
+  spawn(command: string, args: string[], env: Record<string, string>, cwd?: string): BackendProcessHandle;
 };
 
 export type BackendProcessManager = {
@@ -48,7 +51,8 @@ export function createBackendLaunchCommand(options: BackendLaunchOptions): Backe
     command: "node",
     args: [options.backendEntry],
     env: {
-      KNOMATE_BACKEND_PORT: String(options.port)
+      KNOMATE_BACKEND_PORT: String(options.port),
+      ...options.env
     }
   };
 }
@@ -67,7 +71,7 @@ export function createBackendProcessManager(options: BackendProcessManagerOption
         return;
       }
       const launch = createBackendLaunchCommand(options.launch);
-      processHandle = options.spawn(launch.command, launch.args, launch.env);
+      processHandle = options.spawn(launch.command, launch.args, launch.env, options.cwd);
     },
 
     stop() {

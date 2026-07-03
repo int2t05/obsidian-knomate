@@ -29,7 +29,13 @@ export function registerKnoMatePluginFeatures(
   plugin: RegisterablePlugin,
   adapters: Partial<PluginRegistrationAdapters> = {}
 ): void {
-  plugin.registerView(KNOMATE_VIEW_TYPE, () => adapters.createView?.(plugin));
+  plugin.registerView(KNOMATE_VIEW_TYPE, (leaf: unknown) => {
+    const viewFactory = adapters.createView?.(plugin);
+    if (typeof viewFactory === "function") {
+      return viewFactory(leaf);
+    }
+    return viewFactory;
+  });
   plugin.addSettingTab(adapters.createSettingTab?.(plugin) ?? {});
   plugin.addCommand({
     id: "open-knomate-chat",

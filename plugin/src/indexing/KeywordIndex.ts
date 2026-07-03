@@ -1,7 +1,6 @@
 /**
- * 文件功能：维护插件内关键词倒排索引。
+ * 文件功能：维护插件内关键词倒排索引，含停用词过滤和 IDF 加权。
  * 边界说明：索引只存储本地片段元数据，不上传到外部服务。
- * 参考 obsidian-umbra 的 keyword_linker 停用词与 CamelCase/下划线归一化思路。
  */
 
 import type { MarkdownChunk } from "./MarkdownParser";
@@ -17,7 +16,7 @@ export type KeywordIndex = {
   search(query: string, topK: number): KeywordSearchResult[];
 };
 
-/** 高频停用词，过滤无检索价值的 token。参考 umbra 的 keyword linker 过滤思路。 */
+/** 高频停用词，过滤无检索价值的 token。 */
 const STOPWORDS = new Set([
   "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
   "have", "has", "had", "do", "does", "did", "will", "would", "could",

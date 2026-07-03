@@ -73,8 +73,19 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
     }
   });
 
+  // 插件目录路径，用于解析后端入口的相对路径
+  // Obsidian vault 路径结构：<vault>/.obsidian/plugins/knomate/
+  // DataAdapter 接口不含 getBasePath()，但桌面端 FileSystemAdapter 实现了它
+  const vaultBasePath = (app.vault.adapter as { getBasePath?(): string }).getBasePath?.() ?? "";
+  const pluginDir = `${vaultBasePath}/.obsidian/plugins/knomate`;
+
   const backend = createBackendProcessManager({
-    launch: { backendEntry: settings.backend.entryPath ?? DEFAULT_BACKEND_ENTRY, port: settings.backend.port },
+    launch: {
+      backendEntry: settings.backend.entryPath ?? DEFAULT_BACKEND_ENTRY,
+      port: settings.backend.port,
+      env: buildProviderEnv(settings)
+    },
+    cwd: pluginDir,
     async isHealthy() {
       try {
         const response = await fetch(`http://${settings.backend.host}:${settings.backend.port}/health`);
@@ -83,11 +94,12 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
         return false;
       }
     },
-    spawn(command, args, env) {
+    spawn(command, args, env, cwd) {
       // Obsidian 桌面端运行在 Electron 中，可直接使用 Node child_process
       const { spawn: nodeSpawn } = require("child_process") as typeof import("child_process");
       const child = nodeSpawn(command, args, {
         env: { ...process.env, ...env },
+        cwd: cwd ?? pluginDir,
         stdio: "pipe",
         detached: false
       });
@@ -146,4 +158,28 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
   };
 
   return runtime;
+}
+
+/**
+ * 将 KnoMate 设置映射为后端子进程需要的环境变量。
+ * @param settings 插件完整设置
+ * @returns 环境变量键值对
+ */
+function buildProviderEnv(settings: KnoMateSettings): Record<string, string> {
+  const env: Record<string, string> = {};
+  const llm = settings.llmProvider;
+
+  env.KNOMATE_PROVIDER = llm === "openai" ? "openai-compatible" : "ollama";
+
+  if (llm === "openai") {
+    const o = settings.openAICompatible;
+    env.OPENAI_COMPATIBLE_BASE_URL = o.baseUrl;
+    env.OPENAI_COMPATIBLE_API_KEY = o.apiKey;
+    env.OPENAI_COMPATIBLE_MODEL = o.model;
+  } else {
+    env.OLLAMA_BASE_URL = settings.ollama.baseUrl;
+    env.OLLAMA_MODEL = settings.ollama.model;
+  }
+
+  return env;
 }

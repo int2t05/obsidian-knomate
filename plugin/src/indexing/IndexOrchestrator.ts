@@ -9,6 +9,7 @@ import type { KnoMateSettings } from "../settings/KnoMateSettings";
 import { createKeywordIndex, type KeywordIndex } from "./KeywordIndex";
 import { parseMarkdownNote, type MarkdownChunk } from "./MarkdownParser";
 import { OllamaEmbeddingProvider } from "./OllamaEmbeddingProvider";
+import { OpenAIEmbeddingProvider } from "./OpenAIEmbeddingProvider";
 import { createVectorIndex, type VectorIndex } from "./VectorIndex";
 
 export type IndexOrchestrator = {
@@ -69,12 +70,32 @@ export function createIndexOrchestrator(options: IndexOrchestratorOptions): Inde
 }
 
 function createVectorIndexIfConfigured(settings: KnoMateSettings): VectorIndex | undefined {
-  const baseUrl = settings.ollama.baseUrl || DEFAULT_OLLAMA_BASE_URL;
+  if (settings.embeddingProvider === "openai") {
+    const model = settings.openAICompatible.embeddingModel;
+    if (!model || !settings.openAICompatible.baseUrl) {
+      return undefined;
+    }
+    try {
+      const dimensions = settings.openAICompatible.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
+      const provider = new OpenAIEmbeddingProvider({
+        baseUrl: settings.openAICompatible.baseUrl,
+        apiKey: settings.openAICompatible.apiKey,
+        model,
+        dimensions
+      });
+      return createVectorIndex(provider);
+    } catch {
+      return undefined;
+    }
+  }
+
+  // 默认使用 Ollama（本地优先）
   const model = settings.ollama.embeddingModel;
   if (!model) {
     return undefined;
   }
   try {
+    const baseUrl = settings.ollama.baseUrl || DEFAULT_OLLAMA_BASE_URL;
     const dimensions = settings.ollama.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
     const provider = new OllamaEmbeddingProvider({ baseUrl, model, dimensions });
     return createVectorIndex(provider);
