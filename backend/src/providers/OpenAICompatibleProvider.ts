@@ -3,7 +3,7 @@
  * 边界说明：API key 只用于请求头，错误信息必须脱敏后再向外抛出。
  */
 
-import { extractErrorMessage, isRecord, joinUrl, maskSecret, normalizeArguments } from "@knomate/shared";
+import { extractErrorMessage, isRecord, joinUrl, maskSecret, normalizeArguments, toProviderTools } from "@knomate/shared";
 import type { AgentProvider, ProviderRequest, ProviderResponse } from "./Provider";
 
 export type OpenAICompatibleProviderConfig = {
@@ -43,7 +43,7 @@ export class OpenAICompatibleProvider implements AgentProvider {
         body: JSON.stringify({
           model: this.config.model,
           messages: request.messages,
-          tools: request.tools,
+          tools: Array.isArray(request.tools) ? toProviderTools(request.tools as Parameters<typeof toProviderTools>[0]) : undefined,
           stream
         }),
         signal: controller.signal
@@ -89,6 +89,9 @@ export class OpenAICompatibleProvider implements AgentProvider {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let fullContent = "";
+    const toolCallAccumulator = new Map<number, { id: string; name: string; arguments: string }>();
+    let rawChunks = 0;
+    let parsedChunks = 0;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -98,24 +101,78 @@ export class OpenAICompatibleProvider implements AgentProvider {
       const text = decoder.decode(value, { stream: true });
       for (const line of text.split("\n")) {
         const trimmed = line.trim();
-        if (!trimmed.startsWith("data: ")) {
+        if (!trimmed) {
           continue;
         }
-        const data = trimmed.slice(6);
-        if (data === "[DONE]") {
+        rawChunks += 1;
+
+        // 兼容两种流式格式：SSE（data: {...}）和 NDJSON（裸 JSON 行）
+        const jsonStr = trimmed.startsWith("data: ") ? trimmed.slice(6) : trimmed;
+        if (jsonStr === "[DONE]") {
           continue;
         }
+
         try {
-          const chunk = JSON.parse(data) as OpenAIChatResponse;
-          const delta = chunk.choices?.[0]?.message?.content;
-          if (delta) {
-            fullContent += delta;
-            onDelta(delta);
+          const chunk = JSON.parse(jsonStr) as OpenAIStreamChunk;
+          parsedChunks += 1;
+
+          // 流式传输中检测到错误
+          if (chunk.error) {
+            const errMsg = typeof chunk.error === "string" ? chunk.error : chunk.error.message ?? "OpenAI stream error";
+            throw new Error(maskSecret(errMsg, this.config.apiKey));
+          }
+
+          // 流式格式使用 delta，非流式使用 message，此处兼容两种字段名
+          const choice = chunk.choices?.[0];
+          const delta = choice?.delta ?? choice?.message;
+
+          // 文本增量
+          if (delta?.content) {
+            fullContent += delta.content;
+            onDelta(delta.content);
+          }
+
+          // 工具调用增量
+          if (delta?.tool_calls) {
+            for (const tc of delta.tool_calls) {
+              const index = typeof tc.index === "number" ? tc.index : toolCallAccumulator.size;
+              const existing = toolCallAccumulator.get(index) ?? { id: "", name: "", arguments: "" };
+              if (tc.id) { existing.id = tc.id; }
+              if (tc.function?.name) { existing.name += tc.function.name; }
+              if (tc.function?.arguments) { existing.arguments += typeof tc.function.arguments === "string" ? tc.function.arguments : ""; }
+              toolCallAccumulator.set(index, existing);
+            }
           }
         } catch {
-          // 跳过无法解析的流块
+          // 跳过无法解析的行
         }
       }
+    }
+
+    // 流式传输中出现的工具调用
+    if (toolCallAccumulator.size > 0) {
+      const toolCalls = Array.from(toolCallAccumulator.values()).map((tc, index) => ({
+        callId: tc.id || `openai-call-${index + 1}`,
+        tool: tc.name,
+        arguments: normalizeArguments(tc.arguments)
+      }));
+      const result: ProviderResponse = {
+        type: "tool_calls",
+        toolCalls
+      };
+      if (fullContent) {
+        result.content = fullContent;
+      }
+      return result;
+    }
+
+    if (!fullContent.trim()) {
+      console.error("[knomate-backend] OpenAI stream returned empty content", {
+        rawChunks,
+        parsedChunks,
+        model: this.config.model,
+        baseUrl: maskSecret(this.config.baseUrl, this.config.apiKey)
+      });
     }
 
     return { type: "final", content: fullContent };
@@ -136,6 +193,35 @@ type OpenAIChatResponse = {
     };
   }>;
   usage?: unknown;
+  error?: { message?: string } | string;
+};
+
+/** 流式块，兼容 delta（标准 OpenAI SSE）和 message（部分兼容实现）两种字段名 */
+type OpenAIStreamChunk = {
+  choices?: Array<{
+    delta?: {
+      content?: string | null;
+      tool_calls?: Array<{
+        index?: number;
+        id?: string;
+        function?: {
+          name?: string;
+          arguments?: string;
+        };
+      }>;
+    };
+    message?: {
+      content?: string | null;
+      tool_calls?: Array<{
+        index?: number;
+        id?: string;
+        function?: {
+          name?: string;
+          arguments?: string;
+        };
+      }>;
+    };
+  }>;
   error?: { message?: string } | string;
 };
 

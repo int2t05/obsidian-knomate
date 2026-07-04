@@ -33,8 +33,5 @@ export const DEFAULT_CHUNK_SIZE = 1200;
 /** 后端构建产物相对于仓库根的入口路径 */
 export const DEFAULT_BACKEND_ENTRY = "backend/index.js";
 
-/** 后端日志默认路径 */
-export const DEFAULT_BACKEND_LOG_PATH = "logs/knomate-backend.log";
-
 /** 写回默认目录 */
 export const DEFAULT_WRITE_BACK_DIRECTORY = "KnoMate";

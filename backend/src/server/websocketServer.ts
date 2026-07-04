@@ -3,6 +3,7 @@
  * 边界说明：服务只处理协议事件和 Agent 入口，不直接访问 Obsidian Vault。
  */
 
+import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { createKnoMateError, DEFAULT_TOOL_TIMEOUT_MS } from "@knomate/shared";
@@ -33,14 +34,35 @@ export type KnoMateWebSocketServer = {
 };
 
 /**
- * 启动本地 WebSocket 服务。
+ * 启动本地 WebSocket 服务。内建 HTTP 服务器提供 /health 端点，便于插件侧健康检查。
  * @param options 主机、端口和连接级 Agent 创建器
  * @returns 可关闭的服务句柄
  */
 export async function startKnoMateWebSocketServer(options: WebSocketServerOptions): Promise<KnoMateWebSocketServer> {
-  const server = new WebSocketServer({ host: options.host, port: options.port });
+  // 先创建 HTTP 服务器，提供 /health 端点（含 CORS 和私有网络访问头），再附加 WebSocket
+  const httpServer = createServer((_req, res) => {
+    // OPTIONS 预检请求直接返回 204
+    if (_req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-headers": "*",
+        "access-control-allow-private-network": "true"
+      });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": "text/plain",
+      "access-control-allow-origin": "*",
+      "access-control-allow-private-network": "true"
+    });
+    res.end("ok");
+  });
 
-  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const server = new WebSocketServer({ server: httpServer });
+
+  await new Promise<void>((resolve) => httpServer.listen(options.port, options.host, resolve));
 
   server.on("connection", (socket) => {
     const connectionId = randomUUID();
@@ -91,7 +113,7 @@ export async function startKnoMateWebSocketServer(options: WebSocketServerOption
     socket.once("error", () => bridge.destroy("websocket error"));
   });
 
-  const address = server.address();
+  const address = httpServer.address();
   const port = typeof address === "object" && address ? address.port : options.port;
 
   return {
@@ -100,10 +122,13 @@ export async function startKnoMateWebSocketServer(options: WebSocketServerOption
       for (const client of server.clients) {
         client.close();
       }
-      return new Promise((resolve, reject) => {
+      return new Promise<void>((resolve, reject) => {
         server.close((error) => {
           if (error) { reject(error); return; }
-          resolve();
+          httpServer.close((err) => {
+            if (err) { reject(err); return; }
+            resolve();
+          });
         });
       });
     }

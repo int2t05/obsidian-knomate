@@ -6,7 +6,6 @@
 import {
   DEFAULT_BACKEND_HOST,
   DEFAULT_BACKEND_PORT,
-  DEFAULT_BACKEND_LOG_PATH,
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_TOP_K,
   DEFAULT_CHUNK_SIZE,
@@ -20,7 +19,6 @@ export type KnoMateSettings = {
   backend: {
     host: string;
     port: number;
-    logPath: string;
     entryPath?: string;
   };
   /** 聊天模型 Provider */
@@ -30,6 +28,7 @@ export type KnoMateSettings = {
   ollama: {
     baseUrl: string;
     model: string;
+    embeddingBaseUrl?: string;
     embeddingModel: string;
     embeddingDimensions?: number;
   };
@@ -37,6 +36,9 @@ export type KnoMateSettings = {
     baseUrl: string;
     apiKey: string;
     model: string;
+    embeddingBaseUrl?: string;
+    /** Embedding 专用 API Key，留空则回退到 apiKey */
+    embeddingApiKey?: string;
     embeddingModel: string;
     embeddingDimensions?: number;
   };
@@ -69,20 +71,22 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
   return {
     backend: {
       host: DEFAULT_BACKEND_HOST,
-      port: DEFAULT_BACKEND_PORT,
-      logPath: DEFAULT_BACKEND_LOG_PATH
+      port: DEFAULT_BACKEND_PORT
     },
     llmProvider: "ollama",
     embeddingProvider: "ollama",
     ollama: {
       baseUrl: DEFAULT_OLLAMA_BASE_URL,
       model: "",
+      embeddingBaseUrl: "",
       embeddingModel: ""
     },
     openAICompatible: {
       baseUrl: "",
       apiKey: "",
       model: "",
+      embeddingBaseUrl: "",
+      embeddingApiKey: "",
       embeddingModel: ""
     },
     webSearch: {
@@ -130,7 +134,8 @@ export function redactSettingsForLog(settings: KnoMateSettings): KnoMateSettings
     ...settings,
     openAICompatible: {
       ...settings.openAICompatible,
-      apiKey: settings.openAICompatible.apiKey ? "[redacted]" : ""
+      apiKey: settings.openAICompatible.apiKey ? "[redacted]" : "",
+      embeddingApiKey: settings.openAICompatible.embeddingApiKey ? "[redacted]" : ""
     },
     webSearch: {
       ...settings.webSearch,

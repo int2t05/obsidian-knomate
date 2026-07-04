@@ -5,6 +5,7 @@
 
 import type { WritePreviewPayload } from "@knomate/shared";
 import type { ChatState } from "../chat/chatState";
+import type { SessionManager, SessionMeta } from "../chat/sessionManager";
 
 export type PendingWritePreviewView = {
   taskId: string;
@@ -19,16 +20,25 @@ export type KnoMateViewActions = {
   rejectWritePreview?(taskId: string): Promise<void> | void;
   clearChat?(): void;
   subscribe?(listener: () => void): () => void;
+  getSessions?(): SessionManager | undefined;
+  createSession?(): string | undefined;
+  switchSession?(id: string): void;
+  deleteSession?(id: string): void;
 };
 
 export type KnoMateViewModel = {
   get chat(): ChatState;
   get title(): string;
   get pendingWritePreview(): PendingWritePreviewView | undefined;
+  get sessions(): SessionMeta[];
+  get activeSessionId(): string;
   submitMessage(content: string): Promise<void>;
   acceptWritePreview(taskId: string): Promise<void>;
   rejectWritePreview(taskId: string): Promise<void>;
   clearChat(): void;
+  createSession(): void;
+  switchSession(id: string): void;
+  deleteSession(id: string): void;
 };
 
 export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMateViewModel {
@@ -40,6 +50,12 @@ export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMat
     get pendingWritePreview() {
       return actions.getPendingWritePreview?.();
     },
+    get sessions() {
+      return actions.getSessions?.()?.list() ?? [];
+    },
+    get activeSessionId() {
+      return actions.getSessions?.()?.activeId ?? "default";
+    },
     async submitMessage(content) {
       const trimmed = content.trim();
       if (!trimmed) {
@@ -48,7 +64,6 @@ export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMat
       try {
         await actions.sendUserMessage?.(trimmed);
       } catch (error) {
-        // 发送失败时通过订阅机制反映到 UI
         console.error("[knomate] sendUserMessage failed:", error);
       }
     },
@@ -60,6 +75,15 @@ export function createKnoMateViewModel(actions: KnoMateViewActions = {}): KnoMat
     },
     clearChat() {
       actions.clearChat?.();
+    },
+    createSession() {
+      actions.createSession?.();
+    },
+    switchSession(id) {
+      actions.switchSession?.(id);
+    },
+    deleteSession(id) {
+      actions.deleteSession?.(id);
     }
   };
 }

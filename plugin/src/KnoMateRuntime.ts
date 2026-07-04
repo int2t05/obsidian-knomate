@@ -9,6 +9,7 @@ import { createBackendProcessManager, type BackendProcessManager } from "./backe
 import { createBackendWebSocketUrl } from "./backend/backendConnection";
 import { createChatState } from "./chat/chatState";
 import { createMemoryMessageHistoryStore, type MessageHistoryStorage } from "./chat/messageHistoryStore";
+import { createSessionManager, type SessionManager, type SessionMeta } from "./chat/sessionManager";
 import { createIndexOrchestrator, type IndexSnapshot } from "./indexing/IndexOrchestrator";
 import { searchCombinedIndex } from "./indexing/searchIndex";
 import type { KnoMateSettings } from "./settings/KnoMateSettings";
@@ -18,10 +19,18 @@ import { createKnoMateClientController, type KnoMateClientController } from "./w
 
 export type { IndexSnapshot } from "./indexing/IndexOrchestrator";
 
+/** 后端启动后健康检查轮询最大等待时间（毫秒） */
+const BACKEND_STARTUP_POLL_MS = 10_000;
+/** 健康检查轮询间隔（毫秒） */
+const HEALTH_POLL_INTERVAL_MS = 300;
+
 export type KnoMateRuntime = {
   readonly client: KnoMateClientController;
   readonly tools: PluginToolExecutor;
   readonly backend: BackendProcessManager;
+  readonly sessions: SessionManager;
+  /** 启动后端并连接 WebSocket，完成后端可用 */
+  start(): Promise<void>;
   rebuildIndex(): Promise<void>;
   showIndexStatus(): void;
   close(): void;
@@ -34,6 +43,7 @@ export type KnoMateRuntimeOptions = {
   messageHistory?: MessageHistoryStorage;
   initialMessages?: Array<{ role: string; content: string }>;
   indexSnapshot?: IndexSnapshot;
+  savedSessionsMeta?: Record<string, SessionMeta>;
 };
 
 /**
@@ -103,20 +113,52 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
         stdio: "pipe",
         detached: false
       });
+      child.stdout?.on("data", (chunk: Buffer) => {
+        console.info("[knomate-backend]", chunk.toString());
+      });
       child.stderr?.on("data", (chunk: Buffer) => {
         console.error("[knomate-backend]", chunk.toString());
+      });
+      child.on("error", (err: Error) => {
+        console.error("[knomate-backend] spawn failed:", err.message);
       });
       return {
         stop() {
           child.kill("SIGTERM");
-        }
+          // Windows 上 SIGTERM 可能不生效，加 SIGKILL 兜底
+          setTimeout(() => {
+            if (child.exitCode === null && child.signalCode === null) {
+              child.kill("SIGKILL");
+            }
+          }, 2000);
+        },
+        get child() { return child; }
       };
     }
   });
 
+  // ─── 会话管理 ───
+  const sessions = createSessionManager(
+    messageHistory,
+    (newSessionId) => {
+      // 切换会话：清空聊天状态，加载新会话消息
+      client.clearChat();
+      void messageHistory.read(newSessionId).then((msgs) => {
+        const chat = createChatState();
+        chat.messages = msgs as Array<{ role: "user" | "assistant"; content: string }>;
+        client.loadMessages(chat);
+      });
+    },
+    options.savedSessionsMeta
+  );
+
+  // 加载初始会话消息
   const initialChat = createChatState();
-  if (options.initialMessages?.length) {
-    initialChat.messages = options.initialMessages as Array<{ role: "user" | "assistant"; content: string }>;
+  const initialMessages = options.initialMessages?.length
+    ? options.initialMessages
+    : undefined;
+  if (initialMessages) {
+    initialChat.messages = initialMessages as Array<{ role: "user" | "assistant"; content: string }>;
   }
 
   const client = createKnoMateClientController(initialChat, {
@@ -127,16 +169,37 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
     })
   });
 
+  // 监听状态变化，持久化当前会话；首条用户消息自动设置会话标题
+  let lastWritten: string | undefined;
   client.subscribe(() => {
-    void messageHistory.write("default", client.state.chat.messages);
+    const msgs = client.state.chat.messages;
+    // 避免重复写入
+    const key = JSON.stringify(msgs);
+    if (key === lastWritten) {
+      return;
+    }
+    lastWritten = key;
+    void messageHistory.write(sessions.activeId, msgs);
+    // 首条用户消息自动命名会话
+    const firstUser = msgs.find((m) => m.role === "user");
+    if (firstUser) {
+      const title = firstUser.content.slice(0, 40) + (firstUser.content.length > 40 ? "…" : "");
+      sessions.setTitle(sessions.activeId, title);
+    }
   });
 
-  client.connect(createBackendWebSocketUrl(settings.backend));
+  const wsUrl = createBackendWebSocketUrl(settings.backend);
 
   const runtime: KnoMateRuntime = {
     client,
     tools,
     backend,
+    sessions,
+    async start() {
+      await backend.start();
+      await waitForBackendHealth(settings.backend.host, settings.backend.port, BACKEND_STARTUP_POLL_MS);
+      client.connect(wsUrl);
+    },
     async rebuildIndex() {
       const result = await indexOrchestrator.rebuild();
       if (!result.skipped) {
@@ -148,9 +211,9 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
       const built = snapshot.lastBuiltAt || "尚未构建";
       new Notice(`KnoMate 索引状态：${snapshot.files} 个文件，${snapshot.chunks} 个片段，更新时间 ${built}`);
     },
-    close() {
+    async close() {
       client.close();
-      backend.stop();
+      await backend.stop();
     },
     getIndexSnapshot() {
       return indexOrchestrator.computeSnapshot();
@@ -158,6 +221,28 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
   };
 
   return runtime;
+}
+
+/**
+ * 轮询等待后端 /health 就绪。
+ * @param host 后端主机
+ * @param port 后端端口
+ * @param timeoutMs 最大等待时间
+ */
+async function waitForBackendHealth(host: string, port: number, timeoutMs: number): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(`http://${host}:${port}/health`);
+      if (response.ok) {
+        return;
+      }
+    } catch {
+      // 后端尚未就绪，继续轮询
+    }
+    await new Promise((resolve) => setTimeout(resolve, HEALTH_POLL_INTERVAL_MS));
+  }
+  // 超时不报错：可能是后端未配置模型等非致命场景，WebSocket 客户端会自行显示连接状态
 }
 
 /**

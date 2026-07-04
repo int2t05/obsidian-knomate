@@ -59,6 +59,33 @@ export class KnoMateView extends ItemView {
       status.addClass("is-active");
     }
 
+    // ─── 会话标签栏 ───
+    const sessionBar = container.createDiv({ cls: "knomate-session-bar" });
+    for (const session of this.model.sessions) {
+      const tab = sessionBar.createEl("button", {
+        text: session.title,
+        cls: `knomate-session-tab${session.id === this.model.activeSessionId ? " is-active" : ""}`
+      });
+      tab.addEventListener("click", () => {
+        this.model.switchSession(session.id);
+        this.render();
+      });
+      // 右键删除（保留至少一个）
+      tab.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (this.model.sessions.length <= 1) {
+          return;
+        }
+        this.model.deleteSession(session.id);
+        this.render();
+      });
+    }
+    const newBtn = sessionBar.createEl("button", { text: "+", cls: "knomate-session-new-btn" });
+    newBtn.addEventListener("click", () => {
+      this.model.createSession();
+      this.render();
+    });
+
     const clearBtn = header.createEl("button", { text: "Clear", cls: "knomate-clear-btn" });
     clearBtn.addEventListener("click", () => {
       this.model.clearChat();

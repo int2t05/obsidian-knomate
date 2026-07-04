@@ -34,7 +34,7 @@ describe("BackendProcessManager", () => {
       isHealthy: async () => false,
       spawn(command, args) {
         spawned.push(`${command} ${args.join(" ")}`);
-        return { stop: () => undefined };
+        return { stop: () => undefined, child: { exitCode: null, signalCode: null, on: () => undefined } };
       }
     });
 
@@ -49,12 +49,12 @@ describe("BackendProcessManager", () => {
       launch: { backendEntry: "backend/dist/index.js", port: 48765 },
       isHealthy: async () => false,
       spawn() {
-        return { stop: () => { stopped = true; } };
+        return { stop: () => { stopped = true; }, child: { exitCode: 0, signalCode: null, on: () => undefined } };
       }
     });
 
     await manager.start();
-    manager.stop();
+    await manager.stop();
 
     expect(stopped).toBe(true);
   });

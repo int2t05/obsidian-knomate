@@ -81,6 +81,17 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
           reportTool?.(tc.tool);
         }
 
+        // 将 assistant 的 tool_calls 消息写入历史，确保 API 看到完整上下文
+        messages.push({
+          role: "assistant",
+          content: response.value.content ?? "",
+          tool_calls: response.value.toolCalls.map((tc) => ({
+            id: tc.callId,
+            type: "function" as const,
+            function: { name: tc.tool, arguments: JSON.stringify(tc.arguments) }
+          }))
+        });
+
         const results = await Promise.all(
           response.value.toolCalls.map(async (toolCall) => executeToolCall(options, taskId, toolCall))
         );
@@ -88,7 +99,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
           toolResults.push(result);
           messages.push({
             role: "tool",
-            toolCallId: result.callId,
+            tool_call_id: result.callId,
             content: JSON.stringify(result)
           });
         }

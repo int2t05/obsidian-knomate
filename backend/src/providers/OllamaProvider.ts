@@ -3,7 +3,7 @@
  * 边界说明：Provider 只负责模型接口适配，不读取 Vault，也不记录完整提示词。
  */
 
-import { extractErrorMessage, isRecord, joinUrl, normalizeArguments } from "@knomate/shared";
+import { extractErrorMessage, isRecord, joinUrl, normalizeArguments, toProviderTools } from "@knomate/shared";
 import type { AgentProvider, ProviderRequest, ProviderResponse } from "./Provider";
 
 export type OllamaProviderConfig = {
@@ -39,7 +39,7 @@ export class OllamaProvider implements AgentProvider {
         body: JSON.stringify({
           model: this.config.model,
           messages: request.messages,
-          tools: request.tools,
+          tools: Array.isArray(request.tools) ? toProviderTools(request.tools as Parameters<typeof toProviderTools>[0]) : undefined,
           stream
         }),
         signal: controller.signal
@@ -85,6 +85,8 @@ export class OllamaProvider implements AgentProvider {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let fullContent = "";
+    let streamToolCalls: Array<{ id?: string; function: { name: string; arguments: unknown } }> | undefined;
+    let chunkCount = 0;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -99,14 +101,46 @@ export class OllamaProvider implements AgentProvider {
         }
         try {
           const chunk = JSON.parse(trimmed) as OllamaStreamChunk;
+          chunkCount += 1;
+          // 流式传输中检测到错误（如模型不支持 tools）
+          if (chunk.error) {
+            const errMsg = typeof chunk.error === "string" ? chunk.error : chunk.error.message ?? "Ollama stream error";
+            throw new Error(errMsg);
+          }
           if (chunk.message?.content) {
             fullContent += chunk.message.content;
             onDelta(chunk.message.content);
+          }
+          if (chunk.message?.tool_calls) {
+            streamToolCalls = chunk.message.tool_calls;
           }
         } catch {
           // 跳过无法解析的流块
         }
       }
+    }
+
+    if (streamToolCalls && streamToolCalls.length > 0) {
+      const result: ProviderResponse = {
+        type: "tool_calls",
+        toolCalls: streamToolCalls.map((tc, index) => ({
+          callId: tc.id ?? `ollama-call-${index + 1}`,
+          tool: tc.function.name,
+          arguments: normalizeArguments(tc.function.arguments)
+        }))
+      };
+      if (fullContent) {
+        result.content = fullContent;
+      }
+      return result;
+    }
+
+    if (!fullContent.trim()) {
+      console.error("[knomate-backend] Ollama stream returned empty content", {
+        chunkCount,
+        hasToolCalls: streamToolCalls !== undefined,
+        model: this.config.model
+      });
     }
 
     return { type: "final", content: fullContent };
@@ -131,6 +165,14 @@ type OllamaChatResponse = {
 type OllamaStreamChunk = {
   message?: {
     content?: string;
+    tool_calls?: Array<{
+      id?: string;
+      function: {
+        name: string;
+        arguments: unknown;
+      };
+    }>;
   };
   done?: boolean;
+  error?: string | { message?: string };
 };

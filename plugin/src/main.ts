@@ -10,6 +10,7 @@ import { createDefaultKnoMateSettings, mergeKnoMateSettings, type KnoMateSetting
 import { KnoMateSettingTab } from "./settings/KnoMateSettingTab";
 import { KnoMateView } from "./views/KnoMateView";
 import { createPersistentMessageHistoryStore } from "./chat/messageHistoryStore";
+import type { SessionMeta } from "./chat/sessionManager";
 
 export default class KnoMatePlugin extends Plugin {
   declare settings: KnoMateSettings;
@@ -32,7 +33,11 @@ export default class KnoMatePlugin extends Plugin {
           acceptWritePreview: (taskId) => this.runtime?.client.acceptWritePreview(taskId),
           rejectWritePreview: (taskId) => this.runtime?.client.rejectWritePreview(taskId),
           clearChat: () => this.runtime?.client.clearChat(),
-          subscribe: (listener) => this.runtime?.client.subscribe(listener) ?? (() => undefined)
+          subscribe: (listener) => this.runtime?.client.subscribe(listener) ?? (() => undefined),
+          getSessions: () => this.runtime?.sessions,
+          createSession: () => this.runtime?.sessions.create(),
+          switchSession: (id) => this.runtime?.sessions.switchTo(id),
+          deleteSession: (id) => this.runtime?.sessions.remove(id)
         }),
       createSettingTab: () => new KnoMateSettingTab(this.app, this),
       openChat: () => this.activateView(),
@@ -40,7 +45,7 @@ export default class KnoMatePlugin extends Plugin {
       showIndexStatus: () => this.runtime?.showIndexStatus()
     });
 
-    this.runtime.backend.start();
+    void this.runtime.start();
     void this.runtime.rebuildIndex();
     this.registerVaultListeners();
   }
@@ -50,7 +55,7 @@ export default class KnoMatePlugin extends Plugin {
    */
   async onunload(): Promise<void> {
     await this.saveIndexSnapshot();
-    this.runtime?.close();
+    await this.runtime?.close();
     this.runtime = undefined;
   }
 
@@ -62,8 +67,9 @@ export default class KnoMatePlugin extends Plugin {
     const current = (await this.loadData()) as Record<string, unknown> ?? {};
     const sessions = current["knomate-sessions"];
     await this.saveData({ ...this.settings, ...(sessions ? { "knomate-sessions": sessions } : {}) });
-    this.runtime?.close();
+    await this.runtime?.close();
     this.runtime = createKnoMateRuntime(this.makeRuntimeOptions(current));
+    await this.runtime.start();
   }
 
   private async saveIndexSnapshot(): Promise<void> {
@@ -77,6 +83,7 @@ export default class KnoMatePlugin extends Plugin {
 
   private makeRuntimeOptions(savedData: Record<string, unknown> = {}): KnoMateRuntimeOptions {
     const sessions = savedData["knomate-sessions"];
+    const sessionsMeta = savedData["knomate-sessions-meta"];
     const snapshot = savedData["knomate-index-snapshot"];
     const opts: KnoMateRuntimeOptions = {
       app: this.app,
@@ -86,6 +93,11 @@ export default class KnoMatePlugin extends Plugin {
         async (data) => { await this.saveData(data); }
       )
     };
+    // 加载持久化的会话元数据
+    if (typeof sessionsMeta === "object" && sessionsMeta !== null) {
+      opts.savedSessionsMeta = sessionsMeta as Record<string, SessionMeta>;
+    }
+    // 从 default 会话加载初始消息
     if (typeof sessions === "object" && sessions !== null) {
       const msgs = (sessions as Record<string, unknown[]>)["default"];
       if (Array.isArray(msgs)) {

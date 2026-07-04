@@ -8,10 +8,14 @@ import type { ChatMessage } from "./chatState";
 export type MessageHistoryStorage = {
   read(sessionId: string): Promise<ChatMessage[]>;
   write(sessionId: string, messages: ChatMessage[]): Promise<void>;
+  /** 写入会话元数据（标题等），存储键独立于消息 */
+  writeMeta(key: string, meta: Record<string, unknown>): Promise<void>;
+  /** 读取会话元数据 */
+  readMeta(key: string): Promise<Record<string, unknown>>;
+  /** 删除指定会话的消息 */
+  deleteMessages(sessionId: string): Promise<void>;
 };
 
-/** 默认会话 ID */
-const DEFAULT_SESSION = "default";
 
 /**
  * 创建 Obsidian data 持久化存储。
@@ -42,6 +46,21 @@ export function createPersistentMessageHistoryStore(
       const all = await readAll();
       all[sessionId] = messages;
       await save({ ...data, "knomate-sessions": all });
+    },
+    async writeMeta(key, meta) {
+      const data = await load();
+      await save({ ...data, [key]: meta });
+    },
+    async readMeta(key) {
+      const data = await load();
+      const value = data[key];
+      return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+    },
+    async deleteMessages(sessionId) {
+      const data = await load();
+      const all = await readAll();
+      delete all[sessionId];
+      await save({ ...data, "knomate-sessions": all });
     }
   };
 }
@@ -51,12 +70,22 @@ export function createPersistentMessageHistoryStore(
  */
 export function createMemoryMessageHistoryStore(): MessageHistoryStorage {
   const sessions = new Map<string, ChatMessage[]>();
+  const metaStore = new Map<string, Record<string, unknown>>();
   return {
     async read(sessionId) {
       return [...(sessions.get(sessionId) ?? [])];
     },
     async write(sessionId, messages) {
       sessions.set(sessionId, [...messages]);
+    },
+    async writeMeta(key, meta) {
+      metaStore.set(key, { ...meta });
+    },
+    async readMeta(key) {
+      return { ...(metaStore.get(key) ?? {}) };
+    },
+    async deleteMessages(sessionId) {
+      sessions.delete(sessionId);
     }
   };
 }

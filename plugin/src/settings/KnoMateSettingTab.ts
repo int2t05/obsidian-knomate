@@ -144,16 +144,16 @@ export class KnoMateSettingTab extends PluginSettingTab {
   private renderEmbeddingFields(): void {
     if (this.plugin.settings.embeddingProvider === "openai") {
       const o = this.plugin.settings.openAICompatible;
-      this.text("服务地址", "OpenAI 兼容 API 地址", o.baseUrl, async (v) => {
-        this.plugin.settings.openAICompatible.baseUrl = v.trim();
+      const urlPlaceholder = this.isLLMOpenAI() ? `与聊天模型相同（${o.baseUrl || "未设置"}）` : "未设置则与聊天模型共用";
+      this.text("服务地址", "Embedding API 地址，留空则与聊天模型共用", o.embeddingBaseUrl ?? "", async (v) => {
+        this.plugin.settings.openAICompatible.embeddingBaseUrl = v.trim();
         await this.plugin.saveSettings();
-      });
-      if (!this.isLLMOpenAI()) {
-        this.password("API Key", "仅保存在 Obsidian 数据中", o.apiKey, async (v) => {
-          this.plugin.settings.openAICompatible.apiKey = v;
-          await this.plugin.saveSettings();
-        });
-      }
+      }, urlPlaceholder);
+      const keyPlaceholder = this.isLLMOpenAI() ? "留空则与聊天模型共用" : "";
+      this.password("API Key", "Embedding 专用 API Key", o.embeddingApiKey ?? "", async (v) => {
+        this.plugin.settings.openAICompatible.embeddingApiKey = v;
+        await this.plugin.saveSettings();
+      }, keyPlaceholder);
       this.text("模型名称", "如 text-embedding-3-small", o.embeddingModel, async (v) => {
         this.plugin.settings.openAICompatible.embeddingModel = v.trim();
         await this.plugin.saveSettings();
@@ -164,10 +164,11 @@ export class KnoMateSettingTab extends PluginSettingTab {
       });
     } else {
       const o = this.plugin.settings.ollama;
-      this.text("服务地址", "Ollama 服务地址", o.baseUrl, async (v) => {
-        this.plugin.settings.ollama.baseUrl = v.trim();
+      const placeholder = this.isLLMOllama() ? `与聊天模型相同（${o.baseUrl || "未设置"}）` : "未设置则与聊天模型共用";
+      this.text("服务地址", "Embedding API 地址，留空则与聊天模型共用", o.embeddingBaseUrl ?? "", async (v) => {
+        this.plugin.settings.ollama.embeddingBaseUrl = v.trim();
         await this.plugin.saveSettings();
-      });
+      }, placeholder);
       this.text("模型名称", "如 nomic-embed-text、bge-m3", o.embeddingModel, async (v) => {
         this.plugin.settings.ollama.embeddingModel = v.trim();
         await this.plugin.saveSettings();
@@ -182,6 +183,11 @@ export class KnoMateSettingTab extends PluginSettingTab {
   /** 当 LLM 和 Embedding 都选用 OpenAI 时，避免重复显示 API Key */
   private isLLMOpenAI(): boolean {
     return this.plugin.settings.llmProvider === "openai";
+  }
+
+  /** LLM 选用 Ollama 时，Embedding 显示对应回退提示 */
+  private isLLMOllama(): boolean {
+    return this.plugin.settings.llmProvider === "ollama";
   }
 
   // ─── helper 方法 ───
@@ -210,19 +216,23 @@ export class KnoMateSettingTab extends PluginSettingTab {
       );
   }
 
-  private text(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>): void {
+  private text(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>, placeholder?: string): void {
     new Setting(this.containerEl)
       .setName(label)
       .setDesc(desc)
-      .addText((t) => t.setValue(value).onChange(onChange));
+      .addText((t) => {
+        if (placeholder) { t.setPlaceholder(placeholder); }
+        t.setValue(value).onChange(onChange);
+      });
   }
 
-  private password(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>): void {
+  private password(label: string, desc: string, value: string, onChange: (v: string) => Promise<void>, placeholder?: string): void {
     new Setting(this.containerEl)
       .setName(label)
       .setDesc(desc)
       .addText((t) => {
         t.inputEl.type = "password";
+        if (placeholder) { t.setPlaceholder(placeholder); }
         t.setValue(value).onChange(onChange);
       });
   }

@@ -8,7 +8,14 @@ import type { ToolCallEnvelope } from "@knomate/shared";
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
-  toolCallId?: string;
+  /** OpenAI/Ollama API 蛇形字段，模板化消息时用 */
+  tool_call_id?: string;
+  /** assistant 消息中的工具调用列表 */
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
 };
 
 export type ProviderRequest = {

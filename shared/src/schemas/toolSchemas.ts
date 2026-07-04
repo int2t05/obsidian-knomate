@@ -103,6 +103,26 @@ export function getBuiltInToolDefinitions(): ToolDefinition[] {
   return toolDefinitions.map((tool) => ({ ...tool, parameters: cloneSchema(tool.parameters) }));
 }
 
+/**
+ * 将内部 ToolDefinition 转换为 LLM Provider API 期望的工具格式。
+ * Ollama 和 OpenAI 均使用 `{ type: "function", function: { name, description, parameters } }`。
+ * @param tools 内部工具定义
+ * @returns API 兼容的工具列表
+ */
+export function toProviderTools(tools: ToolDefinition[]): Array<{
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}> {
+  return tools.map((t) => ({
+    type: "function" as const,
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: cloneSchema(t.parameters)
+    }
+  }));
+}
+
 function cloneSchema<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }

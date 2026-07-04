@@ -18,6 +18,8 @@ export type BackendLaunchCommand = {
 
 export type BackendProcessHandle = {
   stop(): void;
+  /** 子进程引用，用于等待退出 */
+  readonly child: { exitCode: number | null; signalCode: string | null; on(event: string, listener: (...args: unknown[]) => void): void };
 };
 
 export type BackendProcessManagerOptions = {
@@ -29,7 +31,7 @@ export type BackendProcessManagerOptions = {
 
 export type BackendProcessManager = {
   start(): Promise<void>;
-  stop(): void;
+  stop(): Promise<void>;
 };
 
 /**
@@ -74,9 +76,29 @@ export function createBackendProcessManager(options: BackendProcessManagerOption
       processHandle = options.spawn(launch.command, launch.args, launch.env, options.cwd);
     },
 
-    stop() {
-      processHandle?.stop();
+    async stop() {
+      if (!processHandle) {
+        return;
+      }
+      processHandle.stop();
+      // 等待进程退出（最多 5 秒），确保端口释放后再启动新进程
+      await waitForProcessExit(processHandle.child, 5000);
       processHandle = undefined;
     }
   };
+}
+
+/** 轮询等待子进程退出 */
+function waitForProcessExit(child: BackendProcessHandle["child"], timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(resolve, timeoutMs);
+    child.on("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }

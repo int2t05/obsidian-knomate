@@ -68,6 +68,8 @@ export type KnoMateClientController = {
   acceptWritePreview(taskId: string): Promise<void>;
   rejectWritePreview(taskId: string): Promise<void>;
   clearChat(): void;
+  /** 替换整个聊天状态（会话切换时用） */
+  loadMessages(chat: ChatState): void;
   receive(event: Record<string, unknown>): Promise<void>;
 };
 
@@ -132,6 +134,12 @@ export function createKnoMateClientController(initialChat: ChatState, hooks: Kno
 
     clearChat() {
       state.chat = createChatState();
+      state.pendingWritePreview = undefined;
+      notifyListeners(listeners);
+    },
+
+    loadMessages(chat) {
+      state.chat = chat;
       state.pendingWritePreview = undefined;
       notifyListeners(listeners);
     },

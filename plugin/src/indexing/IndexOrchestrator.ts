@@ -72,14 +72,16 @@ export function createIndexOrchestrator(options: IndexOrchestratorOptions): Inde
 function createVectorIndexIfConfigured(settings: KnoMateSettings): VectorIndex | undefined {
   if (settings.embeddingProvider === "openai") {
     const model = settings.openAICompatible.embeddingModel;
-    if (!model || !settings.openAICompatible.baseUrl) {
+    const embeddingBaseUrl = settings.openAICompatible.embeddingBaseUrl || settings.openAICompatible.baseUrl;
+    if (!model || !embeddingBaseUrl) {
       return undefined;
     }
     try {
-      const dimensions = settings.openAICompatible.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
+      const dimensions = settings.openAICompatible.embeddingDimensions ?? 1536;
+      const apiKey = settings.openAICompatible.embeddingApiKey || settings.openAICompatible.apiKey;
       const provider = new OpenAIEmbeddingProvider({
-        baseUrl: settings.openAICompatible.baseUrl,
-        apiKey: settings.openAICompatible.apiKey,
+        baseUrl: embeddingBaseUrl,
+        apiKey,
         model,
         dimensions
       });
@@ -95,7 +97,7 @@ function createVectorIndexIfConfigured(settings: KnoMateSettings): VectorIndex |
     return undefined;
   }
   try {
-    const baseUrl = settings.ollama.baseUrl || DEFAULT_OLLAMA_BASE_URL;
+    const baseUrl = settings.ollama.embeddingBaseUrl || settings.ollama.baseUrl || DEFAULT_OLLAMA_BASE_URL;
     const dimensions = settings.ollama.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
     const provider = new OllamaEmbeddingProvider({ baseUrl, model, dimensions });
     return createVectorIndex(provider);
