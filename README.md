@@ -83,10 +83,10 @@ frontmatter 提取 → title, tags
 sequenceDiagram
     User->>Backend: user_message
   
-    Loop->>Runner: run(messages, tools)
+    Backend->>Runner: run(messages, tools)
     Runner->>Provider: chat
   
-    loop 工具循环 ≤8 轮
+    loop 工具循环最多8轮
         Provider-->>Runner: tool_calls
         Runner->>Registry: execute → JSON Schema 校验
         Registry-->>Runner: 结果
@@ -96,7 +96,7 @@ sequenceDiagram
     end
   
     Provider-->>Runner: final
-    Runner-->>UI: delta 流式推送
+    Runner-->>UI: delta 流式推送修复
 ```
 
 五件工具，`search_notes` / `read_current_note` / `get_note_by_path` 在插件侧执行（需 WebSocket 往返），`web_search` 在后端本地执行，`propose_note_write` 生成写回预览——**不直接写 Vault**。
