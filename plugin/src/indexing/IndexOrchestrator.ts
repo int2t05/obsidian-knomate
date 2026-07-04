@@ -54,7 +54,8 @@ export function createIndexOrchestrator(options: IndexOrchestratorOptions): Inde
     async rebuild() {
       const current = computeFingerprint(app);
       const saved = options.savedSnapshot;
-      if (saved && saved.fingerprint === current) {
+      // 只有之前成功重建过（lastBuiltAt 非空）且指纹匹配时才跳过。防止中途保存的快照导致永久跳过。
+      if (saved && saved.fingerprint === current && saved.lastBuiltAt) {
         state.files = saved.files;
         state.chunks = saved.chunks;
         state.lastBuiltAt = saved.lastBuiltAt;

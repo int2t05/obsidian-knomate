@@ -1,71 +1,65 @@
 # KnoMate 当前不足与后续方向
 
-更新日期：2026-06-30
-
 ## 当前不足
 
 ```mermaid
-flowchart TD
-    A[KnoMate MVP 已具备真实闭环] --> B[后端进程已可自动拉起]
-    A --> C[索引快照已持久化]
-    A --> D[语义向量运行时已接入]
-    A --> E[Provider 流式输出已实现]
-    A --> F[工具调用进度已反馈]
-    A --> G[会话历史已持久化]
-    A --> H[架构已消除硬编码与重复]
-    A --> I[Obsidian 环境端到端验收仍需人工执行]
+flowchart LR
+    A[当前不足] --> B[后端进程]
+    A --> C[索引]
+    A --> D[写回]
+    A --> E[Agent]
+    A --> F[验收]
+    B --> B1[无日志持久化]
+    B --> B2[无崩溃重启]
+    B --> B3[无重复进程保护]
+    C --> C1[无增量单文件更新]
+    C --> C2[向量检索全量扫描]
+    C --> C3[无并发上限控制]
+    D --> D1[diff 高亮未优化]
+    D --> D2[无来源摘要卡片]
+    D --> D3[长内容未折叠]
+    E --> E1[无多工具规划]
+    E --> E2[无来源质量评分]
+    F --> F1[端到端验收需人工执行]
 ```
 
-### 架构清理
+### 后端进程
 
-- [x] 移除所有硬编码魔法值：端口、URL、路径、超时、嵌入维度等统一从 `shared/src/constants.ts` 引用。
-- [x] 消除跨包工具函数重复：`isRecord`、`joinUrl`、`normalizeArguments`、`extractErrorMessage` 统一到 `shared/src/utils.ts`。
-- [x] 删除死代码：`IndexStore.ts`（从未被导入）、`settingGroups.ts`（未被 KnoMateSettingTab 使用）。
-- [x] 拆分 `KnoMateRuntime` God Object：提取 `IndexOrchestrator`（索引编排）和 `VaultService`（Vault 文件服务）。
-- [x] 拆分 WebSocket 消息处理器：每种事件类型独立 handler，路由函数由 switch 分发。
-- [x] 统一聊天状态：`KnoMateClient` 为唯一真相源，`KnoMateViewModel` 通过 getter 委托读取。
+- 插件可通过 `BackendProcessManager` + `child_process.spawn` 自动拉起后端。
+- 健康检查（HTTP `/health` 端点探测）已接入启动判断。
+- 插件卸载时通过 `SIGTERM` + `SIGKILL` 两级停止后端。
 
-### 后端进程生命周期
+**待补齐：** 日志写入文件、重复进程检测与保护、崩溃后自动重启。
 
-- [x] 插件可通过 `BackendProcessManager` 自动拉起后端子进程（`child_process.spawn`）。
-- [x] 插件卸载时通过 `runtime.close()` 停止后端进程（`SIGTERM`）。
-- [x] 健康检查（HTTP `fetch` 探测后端端口）已接入启动判断。
-- [ ] 后续可补齐：日志路径写入文件、重复进程保护、崩溃自动重启。
+### 索引
 
-### 索引快照持久化
+- 关键词倒排索引 + 语义向量索引均已接入运行时。
+- 索引快照持久化（指纹比对跳过全量重建）。
+- Vault 文件事件 5 秒防抖触发增量重建。
 
-- [x] `computeFingerprint` 根据全部 md 文件路径 + mtime 计算哈希。
-- [x] 重建索引后通过 `getIndexSnapshot()` 返回快照。
-- [x] `onunload` 和 `saveSettings` 时保存快照到 plugin data（`knomate-index-snapshot`）。
-- [x] 下次启动时比对指纹，一致则跳过全量重建。
-- [x] Vault 文件事件（create/modify/delete/rename）5 秒防抖触发重建并更新快照。
-
-### 语义向量运行时接入
-
-- [x] `OllamaEmbeddingProvider` 在配置 `ollama.embeddingModel` 后自动创建。
-- [x] `VectorIndex` 已接入 `searchCombinedIndex`，与关键词结果并行搜索后合并。
-- [x] 索引重建时关键词与向量索引同步填充。
-- [ ] 后续可加入：向量构建并发上限控制、大 Vault 分片、ANN 索引替换全量扫描。
-
-### 流式输出
-
-- [x] `ProviderRequest.onDelta` 回调已加入 Provider 接口，支持流式文本推送。
-- [x] `OllamaProvider` 和 `OpenAICompatibleProvider` 均支持 `stream: true` 流式响应读取。
-- [x] 流式路径：Provider → AgentRunner → AgentLoop → WebSocket `delta` 事件 → 插件 UI。
-- [x] 工具调用时通过 `onToolCall` 回调发送 `task_status`（`searching_notes` / `web_searching`），用户可看到 Agent 当前操作。
-
-### 会话恢复
-
-- [x] 后端 `SessionStore` 已参与 `AgentLoop` 多轮对话上下文拼接。
-- [x] 插件侧会话已持久化：通过 `createPersistentMessageHistoryStore` 写入 Obsidian plugin data。
-- [x] 插件重启后从 data 恢复上一次聊天记录（`initialMessages`）。
-- [x] 每次 chatState 变化自动保存到 `knomate-sessions` key。
+**待补齐：** 增量单文件更新（仅重建变更文件而非全量）、向量构建并发上限控制、ANN 近似检索替换全量余弦相似度扫描（大 Vault 场景）。
 
 ### 写回体验
 
-- [x] 写回预览、接受/拒绝、LCS diff、Vault API 写入已完整可用。
-- [ ] 后续可优化 diff 高亮展示、来源摘要卡片、失败重试和长内容折叠。
-- 不应加入未确认自动写回、批量改写或删除笔记能力。
+- 写回预览、接受/拒绝、LCS diff、Vault API 写入已完整可用。
+- 支持 create_note、append_to_current_note、update_note 三种操作。
+
+**待补齐：** diff 高亮展示、来源摘要卡片、写回失败重试、长内容折叠。不加入批量自动改写或删除笔记。
+
+### Agent 能力
+
+- 单轮工具调用循环可用（最大 8 次）。
+- 系统提示词定义角色与行为约束。
+- 多轮对话上下文可配置轮数。
+
+**待补齐：** 多工具规划与编排、来源可信度评分、结构化研究报告生成。
+
+### 验收体系
+
+- 自动化测试（15+48 用例，typecheck + build）通过。
+- 人工验收文档和步骤已编写。
+
+**待补齐：** Obsidian 环境端到端自动化探索、安全回归清单。
 
 ## 后续方向
 
@@ -85,30 +79,14 @@ mindmap
       来源质量评分
       结构化研究报告
     验收质量
-      Obsidian 手工验收
-      端到端自动化探索
+      端到端自动化
       安全回归清单
 ```
 
-## 优先级
-
-| 优先级 | 事项 | 状态 |
-|---|---|---|
-| ~~P0~~ | ~~后端自动进程生命周期~~ | ✅ 已完成 |
-| ~~P0~~ | ~~索引持久化与增量更新~~ | ✅ 已完成 |
-| ~~P1~~ | ~~真实 embedding 运行时接入~~ | ✅ 已完成 |
-| ~~P1~~ | ~~Provider 流式输出~~ | ✅ 已完成 |
-| ~~P1~~ | ~~会话历史持久化~~ | ✅ 已完成 |
-| ~~P1~~ | ~~索引快照持久化~~ | ✅ 已完成 |
-| ~~P1~~ | ~~工具调用进度反馈~~ | ✅ 已完成 |
-| ~~P1~~ | ~~架构清理（消除硬编码、重复、死代码、God Object）~~ | ✅ 已完成 |
-| P2 | 写回预览体验增强 | 🔲 待实现 |
-| P2 | Obsidian 端到端验收自动化 | 🔲 待实现 |
-
 ## 当前不做
 
-- 不做后端直接读取或写入 Vault。
-- 不做未经确认的自动写回。
-- 不做删除笔记、批量迁移、后台定时改写。
-- 不做旧版本兼容层。
-- 不做运行时 mock、fake、stub 或固定假数据响应。
+- 后端直接读写 Vault。
+- 未经确认的自动写回。
+- 删除笔记、批量迁移、后台定时改写。
+- 旧版本兼容层。
+- 运行时 mock、fake、stub。

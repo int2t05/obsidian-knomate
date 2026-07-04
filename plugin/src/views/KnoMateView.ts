@@ -6,7 +6,6 @@
 import { ItemView, MarkdownRenderer, WorkspaceLeaf } from "obsidian";
 import { KNOMATE_VIEW_TYPE } from "../pluginRegistration";
 import { createKnoMateViewModel, type KnoMateViewActions } from "./KnoMateViewModel";
-import type KnoMatePlugin from "../main";
 
 /**
  * KnoMate 侧边栏视图，通过 ItemView + MarkdownRenderer 渲染聊天状态和写回确认入口。
@@ -14,15 +13,10 @@ import type KnoMatePlugin from "../main";
 export class KnoMateView extends ItemView {
   private readonly model;
   private unsubscribe: (() => void) | undefined;
-  private plugin: KnoMatePlugin | undefined;
 
   constructor(leaf: WorkspaceLeaf, private readonly actions: KnoMateViewActions = {}) {
     super(leaf);
     this.model = createKnoMateViewModel(actions);
-  }
-
-  setPlugin(plugin: KnoMatePlugin): void {
-    this.plugin = plugin;
   }
 
   getViewType(): string {
@@ -108,11 +102,9 @@ export class KnoMateView extends ItemView {
 
     for (const message of this.model.chat.messages) {
       const wrapper = messages.createDiv({ cls: `knomate-message knomate-message-${message.role}` });
+      await this.renderMarkdown(wrapper, message.content);
       if (message.role === "assistant") {
-        await this.renderMarkdown(wrapper, message.content);
         this.addCopyButton(wrapper, message.content);
-      } else {
-        wrapper.createDiv({ cls: "knomate-message-text", text: message.content });
       }
     }
 
@@ -138,12 +130,8 @@ export class KnoMateView extends ItemView {
   }
 
   private async renderMarkdown(container: HTMLElement, content: string): Promise<void> {
-    if (!this.plugin) {
-      container.createDiv({ text: content });
-      return;
-    }
     const contentBlock = container.createDiv({ cls: "knomate-message-content" });
-    await MarkdownRenderer.render(this.plugin.app, content, contentBlock, "", this.plugin);
+    await MarkdownRenderer.render(this.app, normalizeLineBreaks(content), contentBlock, "", this);
   }
 
   private addCopyButton(container: HTMLElement, content: string): void {
@@ -219,4 +207,78 @@ export class KnoMateView extends ItemView {
     }
     this.render();
   }
+}
+
+// ─── Markdown 换行归一化 ───
+
+/** 判定某行是否为 Markdown 结构标记（列表、标题、引用、代码块、表格、分隔线） */
+function isStructuralLine(line: string): boolean {
+  const trimmed = line.trimStart();
+  return (
+    trimmed.startsWith("- ") ||
+    trimmed.startsWith("* ") ||
+    trimmed.startsWith("+ ") ||
+    /^\d+\.\s/.test(trimmed) ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith(">") ||
+    trimmed.startsWith("|") ||
+    trimmed.startsWith("---") ||
+    trimmed.startsWith("***") ||
+    trimmed.startsWith("```")
+  );
+}
+
+/**
+ * 将 AI 输出的单 \n 转为 CommonMark 可见换行。
+ * 规则：
+ * - 空行（\n\n）→ 保持，作为段落分隔
+ * - 结构行（列表/标题/引用/代码块/表格）→ 保持，不修改
+ * - 其他连续非空行 → 行尾加两个空格（硬换行 <br>），单 \n 变成 "  \n"
+ * - 代码块（``` 包裹）内部 → 原样保持
+ */
+function normalizeLineBreaks(content: string): string {
+  const lines = content.split("\n");
+  const result: string[] = [];
+  let inCodeBlock = false;
+
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+
+    // 代码块边界：反转标志，不修改
+    if (trimmed.startsWith("```")) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+      continue;
+    }
+
+    // 代码块内部保持原样
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
+    }
+
+    // 当前行是空行 → 段落分隔，不修改
+    if (line.trim() === "") {
+      result.push(line);
+      continue;
+    }
+
+    // 当前行是结构标记 → 不修改
+    if (isStructuralLine(line)) {
+      result.push(line);
+      continue;
+    }
+
+    // 普通文本行：若上一行也是普通文本（非空、非结构），在上一行末尾追加硬换行标记
+    const lastIdx = result.length - 1;
+    if (lastIdx >= 0) {
+      const last = result[lastIdx]!;
+      if (last.trim() !== "" && !isStructuralLine(last)) {
+        result[lastIdx] = last + "  ";
+      }
+    }
+    result.push(line);
+  }
+
+  return result.join("\n");
 }

@@ -51,6 +51,8 @@ export type KnoMateSettings = {
     enabled: boolean;
     topK: number;
     chunkSize: number;
+    /** 多轮对话携带的历史轮数（每轮 = 用户消息 + assistant 回复），默认 10 */
+    contextTurns: number;
   };
   writeBack: {
     defaultDirectory: string;
@@ -97,7 +99,8 @@ export function createDefaultKnoMateSettings(): KnoMateSettings {
     indexing: {
       enabled: true,
       topK: DEFAULT_TOP_K,
-      chunkSize: DEFAULT_CHUNK_SIZE
+      chunkSize: DEFAULT_CHUNK_SIZE,
+      contextTurns: 10
     },
     writeBack: {
       defaultDirectory: DEFAULT_WRITE_BACK_DIRECTORY

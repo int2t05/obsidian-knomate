@@ -86,13 +86,14 @@ export function createSessionManager(
       return id;
     },
 
-    remove(sessionId) {
+    async remove(sessionId) {
       if (!metas.has(sessionId) || metas.size <= 1) {
         return; // 至少保留一个会话
       }
       metas.delete(sessionId);
-      void storage.deleteMessages(sessionId);
-      void persist();
+      // 先删消息再写 meta，避免 persist 覆盖 deleteMessages 的写入
+      await storage.deleteMessages(sessionId);
+      await persist();
       if (activeId === sessionId) {
         const first = metas.keys().next().value;
         if (first) {

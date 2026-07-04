@@ -153,7 +153,7 @@ describe("KnoMateClient", () => {
 
     expect(controller.state.connection).toBe("connected");
     expect(sockets[0]?.sent.map((item) => JSON.parse(item))).toEqual([
-      { event: "user_message", content: "hello" },
+      { event: "user_message", content: "hello", messages: [] },
       { event: "tool_result", taskId: "task-1", callId: "call-1", ok: true, result: { done: true } },
       { event: "write_decision", taskId: "task-1", accepted: true, proposalId: "proposal-1" }
     ]);

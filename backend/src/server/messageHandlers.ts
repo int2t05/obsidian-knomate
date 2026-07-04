@@ -11,7 +11,6 @@ import {
   type WritePreviewPayload
 } from "@knomate/shared";
 import { AgentLoop } from "../agent/AgentLoop";
-import type { SessionStore } from "../agent/SessionStore";
 import type { PluginToolBridge } from "../tools/pluginToolBridge";
 import type { WebSocketServerOptions } from "./websocketServer";
 
@@ -47,7 +46,6 @@ export type SocketSender = { send(data: string): void };
 
 export type TaskState = {
   readonly cancelledTaskId: string | undefined;
-  readonly sessionStore: SessionStore;
   setCancelledTaskId(taskId: string): void;
 };
 
@@ -92,6 +90,10 @@ export async function handleUserMessage(
 ): Promise<void> {
   const content = typeof data.content === "string" ? data.content : "";
   const taskId = typeof data.taskId === "string" ? data.taskId : randomUUID();
+  // 插件端传来的历史消息（多轮对话上下文）
+  const history = Array.isArray(data.messages) ? (data.messages as Array<{ role: string; content: string }>).filter(
+    (m): m is { role: "user" | "assistant"; content: string } => m.role === "user" || m.role === "assistant"
+  ) : undefined;
   if (!options.createRunner) {
     socket.send(JSON.stringify({
       event: "error",
@@ -120,12 +122,11 @@ export async function handleUserMessage(
       onWritePreview(preview: WritePreviewPayload) {
         socket.send(JSON.stringify({ event: "write_preview", taskId, preview }));
       }
-    },
-    taskState.sessionStore
+    }
   );
 
   try {
-    const result = await loop.runUserMessage(content, taskId);
+    const result = await loop.runUserMessage(content, taskId, history);
     if (taskState.cancelledTaskId === taskId) {
       return;
     }

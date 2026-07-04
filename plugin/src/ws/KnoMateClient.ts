@@ -40,6 +40,8 @@ export type KnoMateClientHooks = {
   sendToolResult?(result: ToolResultEnvelope): Promise<void> | void;
   sendWriteDecision?(decision: WriteDecisionInput): Promise<void> | void;
   handleWriteDecision?(input: LocalWriteDecisionInput): Promise<LocalWriteDecisionResult>;
+  /** 多轮对话携带的历史轮数（每轮 = user + assistant），默认 10 */
+  contextTurns?: number;
 };
 
 export type WriteDecisionInput = {
@@ -150,13 +152,17 @@ export function createKnoMateClientController(initialChat: ChatState, hooks: Kno
     },
 
     async sendUserMessage(content, taskId) {
-      // 乐观更新：先写入用户消息到聊天状态，再发送给后端
+      // 乐观更新前先截取历史，避免当前消息在 history 和 content 中重复出现
+      const turns = hooks.contextTurns ?? 10;
+      const maxMessages = turns * 2; // 每轮 = user + assistant
+      const history = state.chat.messages.slice(-maxMessages);
+      // 乐观更新：写入用户消息到聊天状态
       state.chat = reduceChatEvent(state.chat, { event: "user_message", content });
       notifyListeners(listeners);
       try {
         const event = taskId === undefined
-          ? { event: "user_message" as const, content }
-          : { event: "user_message" as const, taskId, content };
+          ? { event: "user_message" as const, content, messages: history }
+          : { event: "user_message" as const, taskId, content, messages: history };
         sendPluginEvent(socket, event);
       } catch (error) {
         // 发送失败时回退：记录错误到聊天状态，让用户看到失败反馈

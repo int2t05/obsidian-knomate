@@ -166,7 +166,8 @@ export function createKnoMateRuntime(options: KnoMateRuntimeOptions): KnoMateRun
     handleWriteDecision: (input) => vaultService.vaultWriter.write({
       accepted: input.accepted,
       proposal: previewToProposal(input.preview)
-    })
+    }),
+    contextTurns: settings.indexing.contextTurns
   });
 
   // 监听状态变化，持久化当前会话；首条用户消息自动设置会话标题
@@ -264,6 +265,13 @@ function buildProviderEnv(settings: KnoMateSettings): Record<string, string> {
   } else {
     env.OLLAMA_BASE_URL = settings.ollama.baseUrl;
     env.OLLAMA_MODEL = settings.ollama.model;
+  }
+
+  // 联网搜索配置
+  if (settings.webSearch.enabled && settings.webSearch.apiKey) {
+    env.WEB_SEARCH_ENABLED = "true";
+    env.WEB_SEARCH_PROVIDER = settings.webSearch.provider || "tavily";
+    env.WEB_SEARCH_API_KEY = settings.webSearch.apiKey;
   }
 
   return env;

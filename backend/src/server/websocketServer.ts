@@ -8,7 +8,6 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { createKnoMateError, DEFAULT_TOOL_TIMEOUT_MS } from "@knomate/shared";
 import type { AgentRunner } from "../agent/AgentRunner";
-import { SessionStore } from "../agent/SessionStore";
 import { createPluginToolBridge, type PluginToolBridge } from "../tools/pluginToolBridge";
 import {
   getMessageEventName,
@@ -68,7 +67,6 @@ export async function startKnoMateWebSocketServer(options: WebSocketServerOption
     const connectionId = randomUUID();
     let cancelledTaskId: string | undefined;
     let queue = Promise.resolve();
-    const sessionStore = new SessionStore();
     const bridge = createPluginToolBridge({
       timeoutMs: options.toolTimeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS,
       sendToolCall(call) {
@@ -82,7 +80,6 @@ export async function startKnoMateWebSocketServer(options: WebSocketServerOption
       const raw = data.toString();
       const taskState: TaskState = {
         get cancelledTaskId() { return cancelledTaskId; },
-        sessionStore,
         setCancelledTaskId(taskId: string) { cancelledTaskId = taskId; }
       };
       const handleError = (error: unknown) => {

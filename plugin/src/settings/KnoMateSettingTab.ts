@@ -100,6 +100,11 @@ export class KnoMateSettingTab extends PluginSettingTab {
       this.plugin.settings.indexing.chunkSize = v;
       await this.plugin.saveSettings();
     });
+    this.number("对话轮数", "每次携带的历史消息轮数（1-50）", this.plugin.settings.indexing.contextTurns, async (v) => {
+      const clamped = Math.max(1, Math.min(50, v));
+      this.plugin.settings.indexing.contextTurns = clamped;
+      await this.plugin.saveSettings();
+    });
 
     // ═══════ 写回 ═══════
     this.section("写回");

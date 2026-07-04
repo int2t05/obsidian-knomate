@@ -99,10 +99,12 @@ npm run build --workspace plugin
 | `docs/FLOW.md` | 业务流程、工具调用、写回、联网搜索、设置和失败处理数据流 |
 | `plugin/` | Obsidian 插件 workspace：UI、设置、后端进程管理、WebSocket 客户端、索引、Vault 工具、写回 |
 | `plugin/src/main.ts` | 插件入口，注册 view、设置页、命令、Vault 事件和生命周期 |
-| `plugin/src/views/KnoMateView.ts` | 侧边栏聊天视图、任务状态、连接状态、写回确认入口 |
+| `plugin/src/views/KnoMateView.ts` | 侧边栏聊天视图、多会话标签、MarkdownRenderer 渲染、写回确认入口 |
+| `plugin/src/KnoMateRuntime.ts` | 插件运行时组装：索引重建、工具执行器、WebSocket 客户端、子进程管理 |
 | `plugin/src/settings/` | 插件设置模型和设置页 |
 | `plugin/src/ws/KnoMateClient.ts` | WebSocket 客户端、事件分发、工具结果和写回决策发送 |
-| `plugin/src/backend/BackendProcessManager.ts` | 后端子进程启动、端口检查、停止 |
+| `plugin/src/chat/` | 聊天状态、会话管理（多会话持久化）、消息历史存储 |
+| `plugin/src/backend/BackendProcessManager.ts` | 后端子进程启动、HTTP 健康检查、SIGTERM/SIGKILL 停止 |
 | `plugin/src/indexing/` | Markdown 解析、关键词索引、EmbeddingProvider、VectorIndex、IndexOrchestrator |
 | `plugin/src/tools/pluginTools.ts` | 插件工具执行层：read_current_note、search_notes、get_note_by_path、propose_note_write |
 | `plugin/src/writeback/` | 写回预览、diff 预览、VaultService |
@@ -111,7 +113,7 @@ npm run build --workspace plugin
 | `backend/src/index.ts` | 后端启动入口 |
 | `backend/src/server/websocketServer.ts` | WebSocket 服务入口，连接管理和消息路由 |
 | `backend/src/server/messageHandlers.ts` | WebSocket 事件 handler：心跳、工具结果、写回决策、取消任务、用户消息 |
-| `backend/src/agent/` | AgentLoop、AgentRunner、SessionStore |
+| `backend/src/agent/` | AgentLoop（系统提示词注入）、AgentRunner（工具循环） |
 | `backend/src/providers/` | Provider 接口、OllamaProvider、OpenAICompatibleProvider、providerFactory |
 | `backend/src/tools/` | ToolRegistry、pluginToolBridge、webSearchProvider |
 | `backend/test/` | 后端测试：WebSocket、AgentRunner、ToolRegistry、WebSearchProvider |
